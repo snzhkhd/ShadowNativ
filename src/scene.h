@@ -70,7 +70,17 @@ public:
                 mesh.colors[j*4+3] = 255;
             }
         }
-        UploadMesh(&mesh,false);
+        UploadMesh(&mesh,area<0);
+    }
+
+    void updatePositions(const std::vector<Vector3>& vertices) {
+        if (vertices.size()!=size_t(mesh.vertexCount)) throw std::runtime_error("Unexpected vertex count");
+        for (int i=0;i<mesh.vertexCount;++i) {
+            mesh.vertices[3*i]=vertices[i].x;
+            mesh.vertices[3*i+1]=vertices[i].y;
+            mesh.vertices[3*i+2]=vertices[i].z;
+        }
+        UpdateMeshBuffer(mesh,0,mesh.vertices,mesh.vertexCount*3*sizeof(float),0);
     }
 
     void draw(Material material, bool wire) const {

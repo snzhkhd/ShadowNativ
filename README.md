@@ -111,3 +111,12 @@ to load a creature and its companion TIM chain. T toggles textures.
 The viewer looks for the second slot in each group of five CHR or VS_CRT
 slots. The --check-all command reports UVs outside the loaded rectangles.
 Models without a usable companion retain neutral shading.
+
+For morph animation previews run
+./ShadowNative.cmd --model assets/models/ST/CHR0/M01/0010.bin
+and use N to cycle clips, Space to pause, and Left/Right for other
+models in the same folder with companion textures. The preview
+interpolates signed vertex displacements with an estimated 30 Hz clock.
+Multi-object animations are still static. M24 and its VS counterpart
+skip a clip whose target points at the geometry header.
+Append --capture 4 to save the pose at preview tick 4 to scene.png.

@@ -1,4 +1,5 @@
 #include "flight.h"
+#include "morph.h"
 #include "atlas.h"
 #include "scene.h"
 #include "navigation.h"
@@ -39,7 +40,7 @@ int main(int argc, char** argv) try {
         if (forward.x>-6.49f || std::abs(moved.z-start.z+0.25f)>0.001f || std::abs(moved.y-start.y)>0.001f ||
             Vector3Distance(blocked,start)>0.001f)
             throw std::runtime_error("Spawn walking check failed");
-        int models=0, textured=0;
+        int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
             std::vector<TileVertex> corners;
@@ -50,8 +51,20 @@ int main(int argc, char** argv) try {
                 if (atlas.missingCorners) std::cout << entry.path() << " missing " << atlas.missingCorners << "/" << corners.size() << "\n";
                 if (atlas.missingCorners < corners.size()) ++textured;
             }
+            MorphPlayer player;
+            player.load(entry.path());
+            if (player.count()) {
+                ++animated;
+                std::vector<Vector3> preview;
+                for (size_t c=0;c<player.count();++c) {
+                    player.sample(0.05f,corners,preview);
+                    player.next();
+                    ++clips;
+                }
+            }
             ++models;
         }
+        std::cout << animated << " animated models, " << clips << " clips\n";
         std::cout << count << " areas, " << models << " models, " << textured << " with creature textures\n";
         return count && models ? 0 : 1;
     }
@@ -62,12 +75,26 @@ int main(int argc, char** argv) try {
     int next = model ? 3 : 2;
     const std::string command = argc>next ? argv[next] : "";
     std::vector<TileVertex> corners;
-    auto tim = model ? creatureTexture(argv[2]) : fs::path{};
-    auto vertices = model ? loadGeometry(argv[2],&corners) : readArea(area,4,&corners);
+    fs::path modelFile;
+    std::vector<fs::path> siblings;
+    if (model) {
+        modelFile=fs::absolute(argv[2]).lexically_normal();
+        for (const auto& file:fs::directory_iterator(modelFile.parent_path()))
+            if (file.is_regular_file() && file.path().extension()==".bin" && !creatureTexture(file.path()).empty())
+                siblings.push_back(file.path());
+        if (std::find(siblings.begin(),siblings.end(),modelFile)==siblings.end()) siblings.push_back(modelFile);
+        std::sort(siblings.begin(),siblings.end());
+    }
+    auto tim = model ? creatureTexture(modelFile) : fs::path{};
+    auto vertices = model ? loadGeometry(modelFile,&corners) : readArea(area,4,&corners);
     if (vertices.empty()) throw std::runtime_error("No valid triangles");
     std::cout << vertices.size()/3 << " triangles\n";
     if (command=="--check") return 0;
+    MorphPlayer player;
+    if (model) player.load(modelFile);
     const bool capture = command=="--capture" || command=="--spawn-capture";
+    const int captureTick = capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
+    if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
     SetConfigFlags(capture ? FLAG_WINDOW_HIDDEN : FLAG_WINDOW_RESIZABLE);
     InitWindow(1200,800,"Shadow Tower | Native");
     if (!IsWindowReady()) return 2;
@@ -78,7 +105,7 @@ int main(int argc, char** argv) try {
         scene.upload(vertices,area,corners,tim);
         Material material = LoadMaterialDefault();
         Flight flight;
-        flight.frame(scene.bounds,!model);
+        flight.frame(player.bounds(scene.bounds,corners),!model);
         bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5);
@@ -90,6 +117,16 @@ int main(int argc, char** argv) try {
         if (!model) indexArea();
         while (!WindowShouldClose()) {
             int step = IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
+            if (model && step) {
+                int index=int(std::find(siblings.begin(),siblings.end(),modelFile)-siblings.begin());
+                int total=int(siblings.size());
+                modelFile=siblings[(index+step+total)%total];
+                tim=creatureTexture(modelFile);
+                vertices=loadGeometry(modelFile,&corners);
+                player.load(modelFile);
+                scene.upload(vertices,area,corners,textures ? tim : fs::path{});
+                flight.frame(player.bounds(scene.bounds,corners));
+            }
             if (!model && step) {
                 do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
                 surface = readArea(area,5);
@@ -98,7 +135,7 @@ int main(int argc, char** argv) try {
                 vertices = secondary ? surface : visual;
                 walking = false;
                 scene.upload(vertices,secondary || !textures ? -1 : area,corners);
-                flight.frame(scene.bounds,!model);
+                flight.frame(player.bounds(scene.bounds,corners),!model);
             }
             if (!model && IsKeyPressed(KEY_C)) {
                 secondary = !secondary;
@@ -113,7 +150,7 @@ int main(int argc, char** argv) try {
                 scene.upload(vertices,area,corners,tim);
             if (IsKeyPressed(KEY_F)) {
                 walking = false;
-                flight.frame(scene.bounds,!model);
+                flight.frame(player.bounds(scene.bounds,corners),!model);
             }
             if (area==0 && (IsKeyPressed(KEY_HOME) || command=="--spawn-capture")) {
                 flight.place(navigation::spawn,-PI/2);
@@ -137,12 +174,25 @@ int main(int argc, char** argv) try {
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;
             }
+            if (player.count()) {
+                if (IsKeyPressed(KEY_SPACE)) player.paused = !player.paused;
+                if (IsKeyPressed(KEY_N)) {
+                    player.next();
+                    flight.frame(player.bounds(scene.bounds,corners));
+                }
+                for (int tick=0;tick<captureTick;++tick)
+                    player.sample(1.f/30,corners,vertices);
+                player.sample(capture ? 0.f : GetFrameTime(),corners,vertices);
+                scene.updatePositions(vertices);
+            }
             BeginDrawing();
             ClearBackground({21,25,31,255});
             BeginMode3D(flight.camera);
             scene.draw(material,wire);
             EndMode3D();
-            DrawText(TextFormat("%s   /   %i triangles",model ? argv[2] : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
+            DrawText(TextFormat("%s   /   %i triangles",model ? (modelFile.filename().string()+"   [Left / Right]").c_str() : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
+            if (player.count()) DrawText(TextFormat("N: clip %d/%d    Space: %s    T: textures",
+                int(player.current()+1),int(player.count()),player.paused?"resume":"pause"),20,48,16,SKYBLUE);
             if (!model) DrawText(TextFormat("G: walk/fly    T: textures    R: reload    C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
                 secondary ? 5 : 4, walking ? "Walk" : "Flight",flight.camera.position.x,
                 flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
