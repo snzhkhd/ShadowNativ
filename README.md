@@ -1,0 +1,55 @@
+# Shadow Tower Native
+
+Run commands from this directory. The original port and disc image stay in the parent directory.
+
+~~~powershell
+python tools/unpack.py
+python tools/textures.py
+cmake -S . -B build -DCMAKE_PREFIX_PATH=F:/RayLib/raylib-5.5
+cmake --build build --config Release
+./build/Release/AssetViewer.exe assets --check
+./ViewTextures.cmd
+~~~
+
+Requires Python 3.10+, Pillow, CMake 3.20+, C++20 and raylib 5.5.
+On systems with a raylib CMake package omit CMAKE_PREFIX_PATH.
+Only Windows x64 has been built and checked.
+
+Use Left/Right for one texture, Page Up/Down for 50, R to reload.
+Copy a file from assets/png to the same relative path under assets/override
+and edit the copy. Overrides currently apply only to the browser.
+Extraction overwrites generated files but leaves overrides alone.
+Indexed TIM previews use the first palette and approximate transparency.
+
+## Disc layout
+
+assets/index.json lists the original ISO paths, LBAs and archive slots.
+XA and STR preserve all 2352 bytes per sector. Other files use ISO payloads.
+Archive entries preserve sector padding. Empty slots have no output file.
+The original T files remain under archives. Unknown entries go to blocks.
+The models directory contains candidate model containers, with byte offsets
+in modelOffsets. Static geometry decoding is available.
+Bank headers are identified by pBAV and the following slots are presumed
+sample data. Audio is still encoded. Generated assets and builds are ignored by Git.
+
+## Native scene viewer
+
+Run ShadowNative.cmd to open the tower. Left and Right cycle through
+populated areas. Hold the right mouse button to look around. WASD moves,
+Q/E changes altitude, Shift boosts speed, F resets the view and Tab toggles
+wireframe. Home in area 0 moves to the estimated new-game eye position.
+The initial view direction and height corrections are provisional.
+
+~~~powershell
+./ShadowNative.cmd 1
+./ShadowNative.cmd --model assets/models/ST/CHR0/M01/0000.bin
+./build/Release/ShadowNative.exe --check-all
+python tools/level.py --check
+~~~
+
+The C++ loader reads FDAT placements and static meshes directly. See LEVEL.md.
+Override area blocks under assets/override/blocks/ST/COM/FDAT using the same
+file names. The viewer uses neutral shading. Texture binding, animated objects,
+player physics and scripts are pending. A model preview shows the first
+decodable mesh collection in a block. Decoding checks do not verify appearance.
+
