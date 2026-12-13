@@ -12,18 +12,22 @@ class MorphPlayer {
     struct Segment { int from, to; float ticks; };
     std::vector<std::vector<Vector3>> poses;
     std::vector<std::vector<Segment>> clips;
-    size_t clip = 0;
-    size_t segment = 0;
-    float elapsed = 0;
+public:
+    // The animation data is shared, but every actor advances its own cursor.
+    struct Cursor {
+        size_t clip = 0;
+        size_t segment = 0;
+        float elapsed = 0;
+    };
+private:
+    Cursor preview;
 public:
     bool paused = false;
     size_t count() const { return clips.size(); }
-    size_t current() const { return clip; }
+    size_t current() const { return preview.clip; }
     void next() {
         if (clips.empty()) return;
-        clip = (clip+1)%clips.size();
-        segment = 0;
-        elapsed = 0;
+        preview = {(preview.clip+1)%clips.size()};
     }
 
     void load(const std::filesystem::path& file) {
@@ -75,7 +79,7 @@ public:
 
     BoundingBox bounds(BoundingBox box,const std::vector<TileVertex>& corners) const {
         if (clips.empty()) return box;
-        for (const auto& frame:clips[clip]) {
+        for (const auto& frame:clips[preview.clip]) {
             for (int pose:{frame.from,frame.to}) {
                 for (const auto& corner:corners) {
                     auto point=Vector3Add(corner.position,poses[pose].at(corner.vertexIndex));
@@ -88,19 +92,27 @@ public:
     }
 
     void sample(float dt,const std::vector<TileVertex>& corners,std::vector<Vector3>& out) {
+        advance(preview,paused ? 0.f : 30.f*std::clamp(dt,0.f,0.1f));
+        pose(preview,corners,out);
+    }
+
+    void advance(Cursor& cursor,float ticks) const {
         if (clips.empty()) return;
-        const auto& seq=clips[clip];
-        // Approximate 30 Hz preview clock until the original scheduler is mapped.
-        if (!paused) elapsed += 30.f*std::clamp(dt,0.f,0.1f);
-        while (elapsed>=seq[segment].ticks) {
-            elapsed-=seq[segment].ticks;
-            segment=(segment+1)%seq.size();
+        const auto& seq=clips.at(cursor.clip);
+        cursor.elapsed+=ticks;
+        while (cursor.elapsed>=seq.at(cursor.segment).ticks) {
+            cursor.elapsed-=seq[cursor.segment].ticks;
+            cursor.segment=(cursor.segment+1)%seq.size();
         }
-        auto [from,to,ticks]=seq[segment];
+    }
+
+    void pose(const Cursor& cursor,const std::vector<TileVertex>& corners,std::vector<Vector3>& out) const {
+        if (clips.empty()) return;
+        auto [from,to,ticks]=clips.at(cursor.clip).at(cursor.segment);
         out.resize(corners.size());
         for (size_t i=0;i<corners.size();++i) {
             auto index=corners[i].vertexIndex;
-            auto displacement=Vector3Lerp(poses[from].at(index),poses[to].at(index),elapsed/ticks);
+            auto displacement=Vector3Lerp(poses[from].at(index),poses[to].at(index),cursor.elapsed/ticks);
             out[i]=Vector3Add(corners[i].position,displacement);
         }
     }

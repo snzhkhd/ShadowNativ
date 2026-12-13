@@ -83,13 +83,13 @@ public:
         UpdateMeshBuffer(mesh,0,mesh.vertices,mesh.vertexCount*3*sizeof(float),0);
     }
 
-    void draw(Material material, bool wire) const {
+    void draw(Material material, bool wire, Matrix transform = MatrixIdentity(), bool textured = true) const {
         rlDisableBackfaceCulling();
         if (wire) rlEnableWireMode();
         auto& diffuse = material.maps[MATERIAL_MAP_DIFFUSE].texture;
         const auto original = diffuse;
-        if (texture.id && !wire) diffuse = texture;
-        DrawMesh(mesh,material,MatrixIdentity());
+        if (texture.id && !wire && textured) diffuse = texture;
+        DrawMesh(mesh,material,transform);
         diffuse = original;
         if (wire) rlDisableWireMode();
         rlEnableBackfaceCulling();
