@@ -16,4 +16,4 @@ struct TileVertex {
 
 std::vector<std::vector<TileVertex>> loadTexturedTiles(const std::filesystem::path& file);
 std::vector<std::vector<Vector3>> loadTiles(const std::filesystem::path& file);
-std::vector<Vector3> loadGeometry(const std::filesystem::path& file);
+std::vector<Vector3> loadGeometry(const std::filesystem::path& file, std::vector<TileVertex>* corners = nullptr);

@@ -117,10 +117,14 @@ std::vector<std::vector<Vector3>> loadTiles(const std::filesystem::path& file) {
     return tiles;
 }
 
-std::vector<Vector3> loadGeometry(const std::filesystem::path& file) {
+std::vector<Vector3> loadGeometry(const std::filesystem::path& file, std::vector<TileVertex>* corners) {
+    if (corners) corners->clear();
     std::vector<Vector3> result;
     for (const auto& mesh : loadTexturedTiles(file))
-        for (const auto& vertex : mesh) result.push_back(vertex.position);
+        for (const auto& vertex : mesh) {
+            result.push_back(vertex.position);
+            if (corners) corners->push_back(vertex);
+        }
     return result;
 }
 

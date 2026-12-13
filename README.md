@@ -103,3 +103,11 @@ assets/audio/wav. The index records frame counts and loop starts. Use
 --rate to change the preview sample rate from 22050 Hz. The game controls
 pitch separately. These files do not include XA streams or music sequences.
 Run python -m unittest discover -s tests to check the decoder.
+
+## Creature previews
+
+Run ./ShadowNative.cmd --model assets/models/ST/CHR0/M01/0000.bin
+to load a creature and its companion TIM chain. T toggles textures.
+The viewer looks for the second slot in each group of five CHR or VS_CRT
+slots. The --check-all command reports UVs outside the loaded rectangles.
+Models without a usable companion retain neutral shading.

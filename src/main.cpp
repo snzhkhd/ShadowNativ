@@ -39,13 +39,20 @@ int main(int argc, char** argv) try {
         if (forward.x>-6.49f || std::abs(moved.z-start.z+0.25f)>0.001f || std::abs(moved.y-start.y)>0.001f ||
             Vector3Distance(blocked,start)>0.001f)
             throw std::runtime_error("Spawn walking check failed");
-        int models=0;
+        int models=0, textured=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
-            if (loadGeometry(entry.path()).empty()) throw std::runtime_error(entry.path().string());
+            std::vector<TileVertex> corners;
+            if (loadGeometry(entry.path(),&corners).empty()) throw std::runtime_error(entry.path().string());
+            auto tim = creatureTexture(entry.path());
+            if (!tim.empty()) {
+                AreaAtlas atlas(-1,corners,false,tim);
+                if (atlas.missingCorners) std::cout << entry.path() << " missing " << atlas.missingCorners << "/" << corners.size() << "\n";
+                if (atlas.missingCorners < corners.size()) ++textured;
+            }
             ++models;
         }
-        std::cout << count << " areas, " << models << " models\n";
+        std::cout << count << " areas, " << models << " models, " << textured << " with creature textures\n";
         return count && models ? 0 : 1;
     }
     const bool model = option=="--model";
@@ -55,7 +62,8 @@ int main(int argc, char** argv) try {
     int next = model ? 3 : 2;
     const std::string command = argc>next ? argv[next] : "";
     std::vector<TileVertex> corners;
-    auto vertices = model ? loadGeometry(argv[2]) : readArea(area,4,&corners);
+    auto tim = model ? creatureTexture(argv[2]) : fs::path{};
+    auto vertices = model ? loadGeometry(argv[2],&corners) : readArea(area,4,&corners);
     if (vertices.empty()) throw std::runtime_error("No valid triangles");
     std::cout << vertices.size()/3 << " triangles\n";
     if (command=="--check") return 0;
@@ -67,7 +75,7 @@ int main(int argc, char** argv) try {
     rlSetClipPlanes(0.005,1500);
     {
         Scene scene;
-        scene.upload(vertices,area,corners);
+        scene.upload(vertices,area,corners,tim);
         Material material = LoadMaterialDefault();
         Flight flight;
         flight.frame(scene.bounds,!model);
@@ -97,12 +105,12 @@ int main(int argc, char** argv) try {
                 vertices = secondary ? surface : visual;
                 scene.upload(vertices,secondary || !textures ? -1 : area,corners);
             }
-            if (!model && !secondary && IsKeyPressed(KEY_T)) {
+            if ((!model || !tim.empty()) && !secondary && IsKeyPressed(KEY_T)) {
                 textures = !textures;
-                scene.upload(vertices,textures ? area : -1,corners);
+                scene.upload(vertices,textures ? area : -1,corners,textures ? tim : fs::path{});
             }
             if (!model && !secondary && textures && IsKeyPressed(KEY_R))
-                scene.upload(vertices,area,corners);
+                scene.upload(vertices,area,corners,tim);
             if (IsKeyPressed(KEY_F)) {
                 walking = false;
                 flight.frame(scene.bounds,!model);

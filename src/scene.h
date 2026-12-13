@@ -18,23 +18,26 @@ public:
     Scene& operator=(const Scene&) = delete;
     ~Scene() { if (texture.id) UnloadTexture(texture); if (mesh.vertices) UnloadMesh(mesh); }
 
-    void upload(const std::vector<Vector3>& vertices, int area, const std::vector<TileVertex>& corners) {
+    void upload(const std::vector<Vector3>& vertices, int area, const std::vector<TileVertex>& corners,
+                const std::filesystem::path& tim = {}) {
         if (vertices.empty() || vertices.size()%3 || vertices.size()>10000000)
             throw std::runtime_error("Invalid triangle list");
         if (mesh.vertices) UnloadMesh(mesh);
         mesh = {};
         if (texture.id) UnloadTexture(texture);
         texture = {};
-        if (area>=0) {
-            AreaAtlas atlas(area,corners);
+        if (area>=0 || !tim.empty()) {
+            AreaAtlas atlas(area,corners,false,tim);
             if (atlas.uv.size()!=vertices.size()) throw std::runtime_error("Mismatched texture coordinates");
-            Image image{atlas.pixels.data(),atlas.width,atlas.height,1,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
-            texture = LoadTextureFromImage(image);
-            if (!texture.id) throw std::runtime_error("Texture upload failed");
-            mesh.texcoords = static_cast<float*>(MemAlloc(unsigned(vertices.size()*2*sizeof(float))));
-            for (size_t i=0;i<vertices.size();++i) {
-                mesh.texcoords[i*2] = atlas.uv[i].x;
-                mesh.texcoords[i*2+1] = atlas.uv[i].y;
+            if (atlas.missingCorners < corners.size()) {
+                Image image{atlas.pixels.data(),atlas.width,atlas.height,1,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+                texture = LoadTextureFromImage(image);
+                if (!texture.id) throw std::runtime_error("Texture upload failed");
+                mesh.texcoords = static_cast<float*>(MemAlloc(unsigned(vertices.size()*2*sizeof(float))));
+                for (size_t i=0;i<vertices.size();++i) {
+                    mesh.texcoords[i*2] = atlas.uv[i].x;
+                    mesh.texcoords[i*2+1] = atlas.uv[i].y;
+                }
             }
         }
         mesh.vertexCount = int(vertices.size());

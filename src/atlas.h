@@ -1,5 +1,6 @@
 #pragma once
 #include "area.h"
+#include "tim.h"
 #include <map>
 #include <algorithm>
 #include <cstdint>
@@ -8,12 +9,15 @@ struct AreaAtlas {
     std::vector<Color> pixels;
     std::vector<Vector2> uv;
     int width = 0, height = 0;
+    int missingCorners = 0;
 
 
-    AreaAtlas(int area, const std::vector<TileVertex>& corners, bool exportPages = false) {
+    AreaAtlas(int area, const std::vector<TileVertex>& corners, bool exportPages = false,
+              const std::filesystem::path& tim = {}) {
         std::vector<uint16_t> vram(1024*512);
         std::vector<bool> written(vram.size());
-        for (int slot : {0,6}) {
+        if (!tim.empty()) loadTimChain(tim,vram,written);
+        else for (int slot : {0,6}) {
             std::ifstream input(areaBlock(area,slot),std::ios::binary);
             if (!input && slot==0 && area>=44) continue;
             if (!input) throw std::runtime_error("Missing FDAT image block");
@@ -51,6 +55,7 @@ struct AreaAtlas {
         width=2048;
         height=256*(int(pages.size())/8+1);
         pixels.assign(width*height,WHITE);
+        std::vector<bool> covered(width*height);
         for (auto [key,index]:pages) {
             auto [page,clut]=key;
             int depth=page>>7;
@@ -67,8 +72,11 @@ struct AreaAtlas {
                     value=vram[palette];
                 }
                 auto channel=[&](int bit){return static_cast<unsigned char>(((value>>bit)&31)*255/31);};
-                pixels[(index/8*256+y)*width+index%8*256+x]={channel(0),channel(5),channel(10),255};
+                int pixel=(index/8*256+y)*width+index%8*256+x;
+                covered[pixel]=true;
+                pixels[pixel]={channel(0),channel(5),channel(10),255};
             }
+            if (!tim.empty()) continue;
             const auto relative = std::filesystem::path("areas") / std::to_string(area) /
                 ("page_"+std::to_string(page)+"_clut_"+std::to_string(clut)+".png");
             const auto replacement = "assets/override"/relative;
@@ -98,6 +106,8 @@ struct AreaAtlas {
         uv.reserve(corners.size());
         for (const auto& c:corners) {
             int page=c.textured ? pages.at({c.page&511,c.clut}) : int(pages.size());
+            if (c.textured && !covered.at((page/8*256+int(c.uv.y))*width+page%8*256+int(c.uv.x)))
+                ++missingCorners;
             uv.push_back({(page%8*256+c.uv.x+0.5f)/width,(page/8*256+c.uv.y+0.5f)/height});
         }
     }
