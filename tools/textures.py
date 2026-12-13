@@ -34,6 +34,28 @@ def decode(data):
     img.putpalette(bytes(v for entry in palette for v in entry),'RGBA')
     return img.convert('RGBA')
 
+def fragments(data):
+    pos = 0
+    while data[pos:pos+4] == b'\x10\0\0\0':
+        if len(data)-pos < 20:
+            raise ValueError('truncated TIM header')
+        mode = unpack_from('<I', data, pos+4)[0]
+        if mode not in (2, 3, 8, 9):
+            raise ValueError('unsupported TIM mode')
+        end = pos+8
+        for _ in range(2 if mode & 8 else 1):
+            if end+12 > len(data):
+                raise ValueError('truncated TIM rectangle')
+            size = unpack_from('<I', data, end)[0]
+            if size < 12 or end+size > len(data):
+                raise ValueError('invalid TIM size')
+            end += size
+        yield data[pos:end]
+        pos = end
+    if not pos:
+        raise ValueError('missing TIM signature')
+
+
 if __name__=='__main__':
     total = 0
     for p in (assets/'textures').rglob('*'):
@@ -42,8 +64,10 @@ if __name__=='__main__':
         out = assets/'png'/p.relative_to(assets/'textures').with_suffix('.png')
         out.parent.mkdir(parents=True,exist_ok=True)
         try:
-            decode(p.read_bytes()).save(out)
-            total += 1
+            for i, block in enumerate(fragments(p.read_bytes())):
+                target = out if not i else out.with_name(f'{out.stem}_{i:03}.png')
+                decode(block).save(target)
+                total += 1
         except ValueError as error:
             print(p,error)
     print(total,'PNG files')

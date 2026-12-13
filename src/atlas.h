@@ -16,7 +16,8 @@ struct AreaAtlas {
               const std::filesystem::path& tim = {}) {
         std::vector<uint16_t> vram(1024*512);
         std::vector<bool> written(vram.size());
-        if (!tim.empty()) loadTimChain(tim,vram,written);
+        std::vector<TimPatch> patches;
+        if (!tim.empty()) loadTimChain(tim,vram,written,patches);
         else for (int slot : {0,6}) {
             std::ifstream input(areaBlock(area,slot),std::ios::binary);
             if (!input && slot==0 && area>=44) continue;
@@ -76,7 +77,18 @@ struct AreaAtlas {
                 covered[pixel]=true;
                 pixels[pixel]={channel(0),channel(5),channel(10),255};
             }
-            if (!tim.empty()) continue;
+            if (!tim.empty()) {
+                for (const auto& patch:patches) {
+                    if (patch.depth!=depth || (depth!=2 && patch.clut!=clut)) continue;
+                    int left=(patch.x-page%16*64)*perWord;
+                    int top=patch.y-(page&16)*16;
+                    for (int y=std::max(0,top);y<std::min(256,top+patch.height);++y)
+                        for (int x=std::max(0,left);x<std::min(256,left+patch.width);++x)
+                            pixels[(index/8*256+y)*width+index%8*256+x]=
+                                patch.colors[(y-top)*patch.width+x-left];
+                }
+                continue;
+            }
             const auto relative = std::filesystem::path("areas") / std::to_string(area) /
                 ("page_"+std::to_string(page)+"_clut_"+std::to_string(clut)+".png");
             const auto replacement = "assets/override"/relative;

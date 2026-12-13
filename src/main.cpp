@@ -146,7 +146,7 @@ int main(int argc, char** argv) try {
                 textures = !textures;
                 scene.upload(vertices,textures ? area : -1,corners,textures ? tim : fs::path{});
             }
-            if (!model && !secondary && textures && IsKeyPressed(KEY_R))
+            if ((!model || !tim.empty()) && !secondary && textures && IsKeyPressed(KEY_R))
                 scene.upload(vertices,area,corners,tim);
             if (IsKeyPressed(KEY_F)) {
                 walking = false;

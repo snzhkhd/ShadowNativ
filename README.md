@@ -120,3 +120,9 @@ interpolates signed vertex displacements with an estimated 30 Hz clock.
 Multi-object animations are still static. M24 and its VS counterpart
 skip a clip whose target points at the geometry header.
 Append --capture 4 to save the pose at preview tick 4 to scene.png.
+
+The TIM exporter writes the first image as 0001.png and subsequent
+fragments as 0001_001.png, 0001_002.png and so on. To replace one
+fragment, copy it from assets/png/ST/CHR0/M01 to the matching folder
+assets/override/ST/CHR0/M01. Keep its dimensions and name. Press R
+in the textured model view to reread the local replacements.
