@@ -63,3 +63,7 @@ as a fallback for missing floor surfaces. The initial eye height is 1600
 game units above the measured floor. The heading faces down the corridor.
 Both are provisional. This controller has no gravity or dynamic collisions.
 The --check-all command tests floor following and a blocked direction at spawn.
+
+Before pushing main, run python tools/check_publish.py from this directory.
+It checks the history reachable from HEAD for unexpected paths, binaries
+and large files. Review source diffs separately for embedded game content.
