@@ -12,8 +12,8 @@ inline std::filesystem::path areaBlock(int area, int slot) {
     return std::filesystem::is_regular_file(mod) ? mod : "assets"/key;
 }
 
-inline std::vector<Vector3> readArea(int area) {
-    auto tiles = loadTiles(areaBlock(area,4));
+inline std::vector<Vector3> readArea(int area, int slot = 4) {
+    auto tiles = loadTiles(areaBlock(area,slot));
     if (tiles.size()!=256) throw std::runtime_error("Invalid tile set for area "+std::to_string(area));
     std::ifstream layout(areaBlock(area,1),std::ios::binary);
     std::vector<Vector3> vertices;

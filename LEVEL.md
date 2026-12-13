@@ -14,7 +14,7 @@ Changing area requires loading the corresponding geometry block too.
 
 ## Evidence for area 0
 
-* In scr/st/sub_80044674.c initialization clears bytes 4?9 at 0x801B5920
+* In scr/st/sub_80044674.c initialization clears bytes 4-9 at 0x801B5920
   and calls sub_8003EA20, which calls sub_8003E874.
 * sub_8003E874 writes area 0, cells (61,64,63), a Y offset of 0x5C0 and
   angle 0xC00. It also writes position (0x3D000,0x405C0,0x3F000).

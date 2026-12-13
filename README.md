@@ -53,3 +53,13 @@ file names. The viewer uses neutral shading. Texture binding, animated objects,
 player physics and scripts are pending. A model preview shows the first
 decodable mesh collection in a block. Decoding checks do not verify appearance.
 
+
+## Experimental walking
+
+Home in area 0 enters walking mode. F returns to flight. C toggles the
+display between visual tiles and the alternate FDAT slot 5 geometry.
+Walking uses the latter for wall and clearance tests with visual triangles
+as a fallback for missing floor surfaces. The initial eye height is 1600
+game units above the measured floor. The heading faces down the corridor.
+Both are provisional. This controller has no gravity or dynamic collisions.
+The --check-all command tests floor following and a blocked direction at spawn.

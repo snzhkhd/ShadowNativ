@@ -1,7 +1,7 @@
 #include "flight.h"
 #include "area.h"
 #include "scene.h"
-#include <fstream>
+#include "navigation.h"
 #include <iostream>
 #include <string>
 
@@ -13,8 +13,18 @@ int main(int argc, char** argv) try {
         int count=0;
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
             std::cout << "Area " << i << " " << readArea(i).size()/3 << " triangles\n";
+            readArea(i,5);
             ++count;
         }
+        const auto surface = readArea(0,5);
+        auto visual = readArea(0);
+        auto start = navigation::spawn;
+        auto moved = navigation::walk(surface,visual,start,{0,0,-0.25f});
+        auto forward = navigation::walk(surface,visual,start,{-0.5f,0,0});
+        auto blocked = navigation::walk(surface,visual,start,{0.25f,0,0});
+        if (forward.x>-6.49f || std::abs(moved.z-start.z+0.25f)>0.001f || std::abs(moved.y-start.y)>0.001f ||
+            Vector3Distance(blocked,start)>0.001f)
+            throw std::runtime_error("Spawn walking check failed");
         int models=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
@@ -34,7 +44,7 @@ int main(int argc, char** argv) try {
     if (vertices.empty()) throw std::runtime_error("No valid triangles");
     std::cout << vertices.size()/3 << " triangles\n";
     if (command=="--check") return 0;
-    const bool capture = command=="--capture";
+    const bool capture = command=="--capture" || command=="--spawn-capture";
     SetConfigFlags(capture ? FLAG_WINDOW_HIDDEN : FLAG_WINDOW_RESIZABLE);
     InitWindow(1200,800,"Shadow Tower | Native");
     if (!IsWindowReady()) return 2;
@@ -46,28 +56,52 @@ int main(int argc, char** argv) try {
         Material material = LoadMaterialDefault();
         Flight flight;
         flight.frame(scene.bounds,!model);
-        bool wire = false;
+        bool wire = false, secondary = false, walking = false;
+        auto visual = vertices;
+        auto surface = model ? std::vector<Vector3>{} : readArea(area,5);
         while (!WindowShouldClose()) {
             int step = IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
             if (!model && step) {
                 do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
-                vertices = readArea(area);
+                surface = readArea(area,5);
+                visual = readArea(area);
+                vertices = secondary ? surface : visual;
+                walking = false;
                 scene.upload(vertices);
                 flight.frame(scene.bounds,!model);
             }
-            if (IsKeyPressed(KEY_F)) flight.frame(scene.bounds,!model);
-            // New game XYZ from sub_8003E874, eye offset from sub_8003E734.
-            // Assume zero temporary height corrections and look toward +X.
-            if (area==0 && IsKeyPressed(KEY_HOME))
-                flight.place({-6.f,(1600.f-0x5C0)/2048.f,-2.f},PI/2);
+            if (!model && IsKeyPressed(KEY_C)) {
+                secondary = !secondary;
+                vertices = secondary ? surface : visual;
+                scene.upload(vertices);
+            }
+            if (IsKeyPressed(KEY_F)) {
+                walking = false;
+                flight.frame(scene.bounds,!model);
+            }
+            if (area==0 && (IsKeyPressed(KEY_HOME) || command=="--spawn-capture")) {
+                flight.place(navigation::spawn,-PI/2);
+                walking = true;
+            }
             if (IsKeyPressed(KEY_TAB)) wire = !wire;
+            auto old = flight.camera.position;
             flight.update(GetFrameTime());
+            if (walking) {
+                auto delta = Vector3Subtract(flight.camera.position,old);
+                auto eye = navigation::walk(surface,visual,old,{delta.x,0,delta.z});
+                auto correction = Vector3Subtract(eye,flight.camera.position);
+                flight.camera.target = Vector3Add(flight.camera.target,correction);
+                flight.camera.position = eye;
+            }
             BeginDrawing();
             ClearBackground({21,25,31,255});
             BeginMode3D(flight.camera);
             scene.draw(material,wire);
             EndMode3D();
             DrawText(TextFormat("%s   /   %i triangles",model ? argv[2] : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
+            if (!model) DrawText(TextFormat("C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
+                secondary ? 5 : 4, walking ? "Walk" : "Flight",flight.camera.position.x,
+                flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
             DrawText("RMB look    WASD move    Q/E height    Shift boost    F frame    Tab wire    Home spawn (area 0)",20,GetScreenHeight()-32,16,LIGHTGRAY);
             if (capture) TakeScreenshot("scene.png");
             EndDrawing();
@@ -81,4 +115,3 @@ int main(int argc, char** argv) try {
     std::cerr << e.what() << '\n';
     return 1;
 }
-
