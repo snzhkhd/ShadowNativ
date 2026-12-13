@@ -1,6 +1,7 @@
 #pragma once
 #include "area.h"
 #include <map>
+#include <algorithm>
 #include <cstdint>
 
 struct AreaAtlas {
@@ -9,7 +10,7 @@ struct AreaAtlas {
     int width = 0, height = 0;
 
 
-    AreaAtlas(int area, const std::vector<TileVertex>& corners) {
+    AreaAtlas(int area, const std::vector<TileVertex>& corners, bool exportPages = false) {
         std::vector<uint16_t> vram(1024*512);
         std::vector<bool> written(vram.size());
         for (int slot : {0,6}) {
@@ -67,6 +68,31 @@ struct AreaAtlas {
                 }
                 auto channel=[&](int bit){return static_cast<unsigned char>(((value>>bit)&31)*255/31);};
                 pixels[(index/8*256+y)*width+index%8*256+x]={channel(0),channel(5),channel(10),255};
+            }
+            const auto relative = std::filesystem::path("areas") / std::to_string(area) /
+                ("page_"+std::to_string(page)+"_clut_"+std::to_string(clut)+".png");
+            const auto replacement = "assets/override"/relative;
+            auto row = [&](int y) { return pixels.data()+(index/8*256+y)*width+index%8*256; };
+            if (exportPages) {
+                const auto target = "assets/png"/relative;
+                std::filesystem::create_directories(target.parent_path());
+                std::vector<Color> buffer(256*256);
+                for (int y=0;y<256;++y) std::copy_n(row(y),256,buffer.data()+256*y);
+                Image image{buffer.data(),256,256,1,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
+                if (!ExportImage(image,target.string().c_str()))
+                    throw std::runtime_error("Cannot export "+target.string());
+            } else if (std::filesystem::is_regular_file(replacement)) {
+                Image image = LoadImage(replacement.string().c_str());
+                if (image.data && image.width==256 && image.height==256) {
+                    ImageFormat(&image,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
+                    if (image.format==PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 && image.data) {
+                        auto colors=static_cast<const Color*>(image.data);
+                        for (int y=0;y<256;++y) std::copy_n(colors+256*y,256,row(y));
+                    }
+                } else {
+                    TraceLog(LOG_WARNING,"Expected 256x256 PNG: %s",replacement.string().c_str());
+                }
+                if (image.data) UnloadImage(image);
             }
         }
         uv.reserve(corners.size());

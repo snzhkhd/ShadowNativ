@@ -76,3 +76,14 @@ areas 44 through 47. Each row is stored within one 32 KiB streaming chunk.
 The viewer expands page and palette combinations into a point-sampled
 atlas at load time. Lighting, animated palettes and PS1 blending are not
 reproduced. Unavailable texels use white.
+
+## Modding area textures
+
+Run ./ShadowNative.cmd --export-pages to write 256x256 PNG pages under
+assets/png/areas. Each filename identifies a texture page and a palette.
+Copy a page into assets/override/areas keeping its area folder and name.
+For example, copy assets/png/areas/0/page_133_clut_30720.png to
+assets/override/areas/0/page_133_clut_30720.png. Edit the copy and
+press R in the textured 3D view to reload. Remove the copy and press R
+to restore the disc colors. Export ignores PNG overrides. It overwrites
+generated previews, so keep edits in the override folder.
