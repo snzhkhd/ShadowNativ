@@ -3,7 +3,7 @@
 Run commands from this directory. The original port and disc image stay in the parent directory.
 
 ~~~powershell
-python tools/unpack.py
+python tools/unpack.py ../Shadow_Tower.bin
 python tools/textures.py
 cmake -S . -B build -DCMAKE_PREFIX_PATH=F:/RayLib/raylib-5.5
 cmake --build build --config Release
@@ -17,7 +17,7 @@ Only Windows x64 has been built and checked.
 
 Use Left/Right for one texture, Page Up/Down for 50, R to reload.
 Copy a file from assets/png to the same relative path under assets/override
-and edit the copy. Overrides currently apply only to the browser.
+and edit the copy. See below for environment texture overrides in the 3D viewer.
 Extraction overwrites generated files but leaves overrides alone.
 Indexed TIM previews use the first palette and approximate transparency.
 
@@ -30,7 +30,7 @@ The original T files remain under archives. Unknown entries go to blocks.
 The models directory contains candidate model containers, with byte offsets
 in modelOffsets. Static geometry decoding is available.
 Bank headers are identified by pBAV and the following slots are presumed
-sample data. Audio is still encoded. Generated assets and builds are ignored by Git.
+sample data. Use tools/audio.py to decode the banks. Generated assets and builds are ignored by Git.
 
 ## Native scene viewer
 
