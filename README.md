@@ -95,3 +95,11 @@ is independent of view pitch and map size.
 
 Run ctest --test-dir build -C Release --output-on-failure for synthetic
 navigation tests that require no game files.
+
+## Sound bank previews
+
+After unpacking, run python tools/audio.py to decode local VAB banks into
+assets/audio/wav. The index records frame counts and loop starts. Use
+--rate to change the preview sample rate from 22050 Hz. The game controls
+pitch separately. These files do not include XA streams or music sequences.
+Run python -m unittest discover -s tests to check the decoder.
