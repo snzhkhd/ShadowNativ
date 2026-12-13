@@ -52,7 +52,7 @@ public:
         camera.target = Vector3Add(eye,forward());
     }
 
-    void update(float dt) {
+    void update(float dt, bool walking) {
         const bool held = IsWindowFocused() && IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
         if (held != looking) {
             looking = held;
@@ -67,12 +67,13 @@ public:
 
         const Vector3 right{std::cos(yaw), 0, std::sin(yaw)};
         const Vector3 front = forward();
+        const auto axis = walking ? Vector3{std::sin(yaw),0,-std::cos(yaw)} : front;
         Vector3 movement = Vector3Add(
-            Vector3Scale(front, float(IsKeyDown(KEY_W) - IsKeyDown(KEY_S))),
+            Vector3Scale(axis, float(IsKeyDown(KEY_W) - IsKeyDown(KEY_S))),
             Vector3Scale(right, float(IsKeyDown(KEY_D) - IsKeyDown(KEY_A))));
-        movement.y += float(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
+        if (!walking) movement.y += float(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
         const bool fast = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
-        const float step = radius * (fast ? 3.f : 0.6f) * std::clamp(dt, 0.f, 0.1f);
+        const float step = (walking ? 2.f : radius) * (fast ? 3.f : 0.6f) * std::clamp(dt, 0.f, 0.1f);
         camera.position = Vector3Add(camera.position,
                                      Vector3Scale(Vector3Normalize(movement), step));
         camera.target = Vector3Add(camera.position, Vector3Scale(front, radius));

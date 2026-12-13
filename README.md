@@ -87,3 +87,11 @@ assets/override/areas/0/page_133_clut_30720.png. Edit the copy and
 press R in the textured 3D view to reload. Remove the copy and press R
 to restore the disc colors. Export ignores PNG overrides. It overwrites
 generated previews, so keep edits in the override folder.
+
+Press G to land on the first suitable surface below the free camera in
+any area. Press G again to fly from the current location. If there is no
+floor or too little headroom, the camera remains in flight. Walking speed
+is independent of view pitch and map size.
+
+Run ctest --test-dir build -C Release --output-on-failure for synthetic
+navigation tests that require no game files.

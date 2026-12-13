@@ -1,0 +1,33 @@
+#include "navigation.h"
+#include <iostream>
+#include <random>
+
+int main() {
+    // Negative grid coordinates, a floor gap, overhead obstruction and a wall.
+    const std::vector<Vector3> triangles{
+        {-4,0,-4},{4,0,-4},{4,0,4}, {-4,0,-4},{4,0,4},{-4,0,4},
+        {-2,0,-2},{-2,2,-2},{-2,0,2}, {-2,2,-2},{-2,2,2},{-2,0,2},
+        {0,0.5f,0},{2,0.5f,0},{2,0.5f,2}
+    };
+    navigation::Grid grid(triangles);
+    auto landed = navigation::land(grid,{-1,2,-1});
+    if (!landed || std::abs(landed->y-navigation::eyeHeight)>0.001f) return 1;
+    if (navigation::land(grid,{5,2,0}) || navigation::land(grid,{1,0.3f,0.25f})) return 2;
+    auto stop = navigation::walk(grid,grid,*landed,{-4,0,0});
+    if (stop.x<=-2 || stop.x>-1.7f) return 3;
+    auto edge = navigation::walk(grid,grid,*landed,{8,0,0});
+    if (edge.x>4 || edge.x<3.9f) return 4;
+    std::mt19937 rng(12345);
+    std::uniform_real_distribution<float> sample(-6,6);
+    for (int i=0;i<10000;++i) {
+        Ray ray{{sample(rng),sample(rng),sample(rng)},
+                Vector3Normalize({sample(rng),sample(rng),sample(rng)})};
+        float expected = 8;
+        for (size_t j=0;j<triangles.size();j+=3) {
+            auto hit = GetRayCollisionTriangle(ray,triangles[j],triangles[j+1],triangles[j+2]);
+            if (hit.hit) expected=std::min(expected,hit.distance);
+        }
+        if (std::abs(grid.nearest(ray,8).distance-expected)>0.0001f) return 5;
+    }
+    std::cout << "10000 ray queries matched exhaustive search\n";
+}

@@ -31,10 +31,11 @@ int main(int argc, char** argv) try {
         }
         const auto surface = readArea(0,5);
         auto visual = readArea(0);
+        navigation::Grid collision(surface), fallback(visual);
         auto start = navigation::spawn;
-        auto moved = navigation::walk(surface,visual,start,{0,0,-0.25f});
-        auto forward = navigation::walk(surface,visual,start,{-0.5f,0,0});
-        auto blocked = navigation::walk(surface,visual,start,{0.25f,0,0});
+        auto moved = navigation::walk(collision,fallback,start,{0,0,-0.25f});
+        auto forward = navigation::walk(collision,fallback,start,{-0.5f,0,0});
+        auto blocked = navigation::walk(collision,fallback,start,{0.25f,0,0});
         if (forward.x>-6.49f || std::abs(moved.z-start.z+0.25f)>0.001f || std::abs(moved.y-start.y)>0.001f ||
             Vector3Distance(blocked,start)>0.001f)
             throw std::runtime_error("Spawn walking check failed");
@@ -73,12 +74,19 @@ int main(int argc, char** argv) try {
         bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5);
+        std::optional<navigation::Grid> collision, fallback;
+        auto indexArea = [&]() {
+            collision.emplace(surface);
+            fallback.emplace(visual);
+        };
+        if (!model) indexArea();
         while (!WindowShouldClose()) {
             int step = IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
             if (!model && step) {
                 do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
                 surface = readArea(area,5);
                 visual = readArea(area,4,&corners);
+                indexArea();
                 vertices = secondary ? surface : visual;
                 walking = false;
                 scene.upload(vertices,secondary || !textures ? -1 : area,corners);
@@ -103,12 +111,20 @@ int main(int argc, char** argv) try {
                 flight.place(navigation::spawn,-PI/2);
                 walking = true;
             }
+            if (!model && IsKeyPressed(KEY_G)) {
+                if (walking) walking = false;
+                else if (auto eye = navigation::land(*collision,flight.camera.position)) {
+                    flight.camera.target = Vector3Add(flight.camera.target,Vector3Subtract(*eye,flight.camera.position));
+                    flight.camera.position = *eye;
+                    walking = true;
+                }
+            }
             if (IsKeyPressed(KEY_TAB)) wire = !wire;
             auto old = flight.camera.position;
-            flight.update(GetFrameTime());
+            flight.update(GetFrameTime(),walking);
             if (walking) {
                 auto delta = Vector3Subtract(flight.camera.position,old);
-                auto eye = navigation::walk(surface,visual,old,{delta.x,0,delta.z});
+                auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z});
                 auto correction = Vector3Subtract(eye,flight.camera.position);
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;
@@ -119,7 +135,7 @@ int main(int argc, char** argv) try {
             scene.draw(material,wire);
             EndMode3D();
             DrawText(TextFormat("%s   /   %i triangles",model ? argv[2] : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
-            if (!model) DrawText(TextFormat("T: textures    R: reload    C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
+            if (!model) DrawText(TextFormat("G: walk/fly    T: textures    R: reload    C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
                 secondary ? 5 : 4, walking ? "Walk" : "Flight",flight.camera.position.x,
                 flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
             DrawText("RMB look    WASD move    Q/E height    Shift boost    F frame    Tab wire    Home spawn (area 0)",20,GetScreenHeight()-32,16,LIGHTGRAY);
