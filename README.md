@@ -49,7 +49,7 @@ python tools/level.py --check
 
 The C++ loader reads FDAT placements and static meshes directly. See LEVEL.md.
 Override area blocks under assets/override/blocks/ST/COM/FDAT using the same
-file names. The viewer uses neutral shading. Texture binding, animated objects,
+file names. Standalone models use neutral shading. Animated objects,
 player physics and scripts are pending. A model preview shows the first
 decodable mesh collection in a block. Decoding checks do not verify appearance.
 
@@ -67,3 +67,12 @@ The --check-all command tests floor following and a blocked direction at spawn.
 Before pushing main, run python tools/check_publish.py from this directory.
 It checks the history reachable from HEAD for unexpected paths, binaries
 and large files. Review source diffs separately for embedded game content.
+
+## Area textures
+
+T switches between textured and shaded visual geometry. FDAT slots 0 and
+6 supply pairs of VRAM rectangles and pixel rows. Slot 0 is absent in
+areas 44 through 47. Each row is stored within one 32 KiB streaming chunk.
+The viewer expands page and palette combinations into a point-sampled
+atlas at load time. Lighting, animated palettes and PS1 blending are not
+reproduced. Unavailable texels use white.

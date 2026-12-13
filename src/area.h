@@ -12,8 +12,9 @@ inline std::filesystem::path areaBlock(int area, int slot) {
     return std::filesystem::is_regular_file(mod) ? mod : "assets"/key;
 }
 
-inline std::vector<Vector3> readArea(int area, int slot = 4) {
-    auto tiles = loadTiles(areaBlock(area,slot));
+inline std::vector<Vector3> readArea(int area, int slot = 4, std::vector<TileVertex>* corners = nullptr) {
+    if (corners) corners->clear();
+    auto tiles = loadTexturedTiles(areaBlock(area,slot));
     if (tiles.size()!=256) throw std::runtime_error("Invalid tile set for area "+std::to_string(area));
     std::ifstream layout(areaBlock(area,1),std::ios::binary);
     std::vector<Vector3> vertices;
@@ -29,7 +30,9 @@ inline std::vector<Vector3> readArea(int area, int slot = 4) {
         if (vertices.size()+tile.size()>10000000) throw std::runtime_error("Level too large");
         const Vector3 origin{2.f*(record[8]-64),2.f*(64-record[9])-(record[11]-128)/16.f,
                              2.f*(record[10]-64)};
-        for (auto v : tile) {
+        for (auto corner : tile) {
+            if (corners) corners->push_back(corner);
+            auto v = corner.position;
             for (int j=0;j<record[3];++j) v = {-v.z,v.y,v.x};
             vertices.push_back({origin.x+v.x,origin.y+v.y,origin.z+v.z});
         }

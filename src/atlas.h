@@ -1,0 +1,78 @@
+#pragma once
+#include "area.h"
+#include <map>
+#include <cstdint>
+
+struct AreaAtlas {
+    std::vector<Color> pixels;
+    std::vector<Vector2> uv;
+    int width = 0, height = 0;
+
+
+    AreaAtlas(int area, const std::vector<TileVertex>& corners) {
+        std::vector<uint16_t> vram(1024*512);
+        std::vector<bool> written(vram.size());
+        for (int slot : {0,6}) {
+            std::ifstream input(areaBlock(area,slot),std::ios::binary);
+            if (!input && slot==0 && area>=44) continue;
+            if (!input) throw std::runtime_error("Missing FDAT image block");
+            auto word = [&]() {
+                unsigned char b[2];
+                if (!input.read(reinterpret_cast<char*>(b),2))
+                    throw std::runtime_error("Truncated FDAT image");
+                return b[0]+256*b[1];
+            };
+            while (true) {
+                int x=word(), y=word();
+                if (x==65535 && y==65535) break;
+                int w=word(), h=word();
+                if (!w || !h || x+w>1024 || y+h>512 ||
+                    word()!=x || word()!=y || word()!=w || word()!=h)
+                    throw std::runtime_error("Invalid FDAT transfer rectangle");
+                for (int row=0; row<h; ++row) {
+                    // Rows cannot straddle a 32 KiB streaming buffer.
+                    int left = 32768-int(input.tellg())%32768;
+                    if (left<2*w) input.ignore(left);
+                    for (int col=0;col<w;++col) {
+                        auto address=(y+row)*1024+x+col;
+                        vram[address]=uint16_t(word());
+                        written[address]=true;
+                    }
+                }
+            }
+        }
+
+        // A page can be drawn with multiple palettes, so atlas keys include both.
+        std::map<std::pair<int,int>,int> pages;
+        for (const auto& c:corners)
+            if (c.textured) pages.try_emplace({c.page&511,c.clut},int(pages.size()));
+        if (pages.size()>63) throw std::runtime_error("Too many texture pages");
+        width=2048;
+        height=256*(int(pages.size())/8+1);
+        pixels.assign(width*height,WHITE);
+        for (auto [key,index]:pages) {
+            auto [page,clut]=key;
+            int depth=page>>7;
+            if (depth>2) throw std::runtime_error("Unsupported page depth");
+            int perWord=4>>depth;
+            for (int y=0;y<256;++y) for (int x=0;x<256;++x) {
+                int address=((page&16)*16+y)*1024+((page%16*64+x/perWord)%1024);
+                if (!written[address]) continue;
+                unsigned value=vram[address];
+                if (depth<2) {
+                    unsigned entry=(value>>((x%perWord)*(4<<depth))) & (depth ? 255 : 15);
+                    unsigned palette=(clut&32767)*16+entry;
+                    if (palette>=vram.size() || !written[palette]) continue;
+                    value=vram[palette];
+                }
+                auto channel=[&](int bit){return static_cast<unsigned char>(((value>>bit)&31)*255/31);};
+                pixels[(index/8*256+y)*width+index%8*256+x]={channel(0),channel(5),channel(10),255};
+            }
+        }
+        uv.reserve(corners.size());
+        for (const auto& c:corners) {
+            int page=c.textured ? pages.at({c.page&511,c.clut}) : int(pages.size());
+            uv.push_back({(page%8*256+c.uv.x+0.5f)/width,(page/8*256+c.uv.y+0.5f)/height});
+        }
+    }
+};

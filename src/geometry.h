@@ -11,6 +11,7 @@ struct TileVertex {
     unsigned short clut;
     unsigned short page;
     bool textured;
+    Color color = WHITE;
 };
 
 std::vector<std::vector<TileVertex>> loadTexturedTiles(const std::filesystem::path& file);

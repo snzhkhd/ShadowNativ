@@ -1,5 +1,5 @@
 #include "flight.h"
-#include "area.h"
+#include "atlas.h"
 #include "scene.h"
 #include "navigation.h"
 #include <iostream>
@@ -14,6 +14,9 @@ int main(int argc, char** argv) try {
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
             std::cout << "Area " << i << " " << readArea(i).size()/3 << " triangles\n";
             readArea(i,5);
+            std::vector<TileVertex> corners;
+            readArea(i,4,&corners);
+            AreaAtlas atlas(i,corners);
             ++count;
         }
         const auto surface = readArea(0,5);
@@ -40,7 +43,8 @@ int main(int argc, char** argv) try {
     if (!model && (area<0 || area>=48)) throw std::runtime_error("Invalid area");
     int next = model ? 3 : 2;
     const std::string command = argc>next ? argv[next] : "";
-    auto vertices = model ? loadGeometry(argv[2]) : readArea(area);
+    std::vector<TileVertex> corners;
+    auto vertices = model ? loadGeometry(argv[2]) : readArea(area,4,&corners);
     if (vertices.empty()) throw std::runtime_error("No valid triangles");
     std::cout << vertices.size()/3 << " triangles\n";
     if (command=="--check") return 0;
@@ -52,11 +56,11 @@ int main(int argc, char** argv) try {
     rlSetClipPlanes(0.005,1500);
     {
         Scene scene;
-        scene.upload(vertices);
+        scene.upload(vertices,area,corners);
         Material material = LoadMaterialDefault();
         Flight flight;
         flight.frame(scene.bounds,!model);
-        bool wire = false, secondary = false, walking = false;
+        bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5);
         while (!WindowShouldClose()) {
@@ -64,16 +68,20 @@ int main(int argc, char** argv) try {
             if (!model && step) {
                 do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
                 surface = readArea(area,5);
-                visual = readArea(area);
+                visual = readArea(area,4,&corners);
                 vertices = secondary ? surface : visual;
                 walking = false;
-                scene.upload(vertices);
+                scene.upload(vertices,secondary || !textures ? -1 : area,corners);
                 flight.frame(scene.bounds,!model);
             }
             if (!model && IsKeyPressed(KEY_C)) {
                 secondary = !secondary;
                 vertices = secondary ? surface : visual;
-                scene.upload(vertices);
+                scene.upload(vertices,secondary || !textures ? -1 : area,corners);
+            }
+            if (!model && !secondary && IsKeyPressed(KEY_T)) {
+                textures = !textures;
+                scene.upload(vertices,textures ? area : -1,corners);
             }
             if (IsKeyPressed(KEY_F)) {
                 walking = false;
@@ -99,7 +107,7 @@ int main(int argc, char** argv) try {
             scene.draw(material,wire);
             EndMode3D();
             DrawText(TextFormat("%s   /   %i triangles",model ? argv[2] : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
-            if (!model) DrawText(TextFormat("C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
+            if (!model) DrawText(TextFormat("T: textures    C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
                 secondary ? 5 : 4, walking ? "Walk" : "Flight",flight.camera.position.x,
                 flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
             DrawText("RMB look    WASD move    Q/E height    Shift boost    F frame    Tab wire    Home spawn (area 0)",20,GetScreenHeight()-32,16,LIGHTGRAY);

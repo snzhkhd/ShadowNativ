@@ -58,7 +58,9 @@ bool decodeObject(Bytes data, Bytes object, size_t tableSize, std::vector<TileVe
                 size_t offset = word(data, packet + prefix + 2 + j * (smooth ? 4 : 2));
                 if (offset % 8 || offset / 8 >= vertexCount) return false;
                 face[j].position = position(data, vertices + offset);
-                if (textured) {
+                if (!textured) {
+                    face[j].color = {data[packet],data[packet+1],data[packet+2],255};
+                } else {
                     face[j].textured = true;
                     face[j].clut = word(data, packet + 2);
                     face[j].page = word(data, packet + 6);
