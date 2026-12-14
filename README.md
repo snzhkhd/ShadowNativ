@@ -137,3 +137,19 @@ section of FDAT slot 3. These include objects such as doors. Position uses
 coarse tile coordinates and signed local offsets (sub_8004AC38). Chance
 uses the comparison from sub_8004B2DC with a fixed preview seed per area.
 This does not reproduce the global random sequence or saved world state.
+
+## Actor simulation
+
+Run ./ShadowNative.cmd --check-actors to simulate 300 ticks per enabled
+record with two nearby observer positions. This is a diagnostic scenario.
+The viewer uses the camera as observer, including in free flight.
+
+The common controller is reconstructed from the area 1 overlay in FDAT
+slot 2 (load address 0x801EB560). Detection uses the distance and relative
+angle calculations in sub_8004E324 and the probability branch at 801EC740.
+The action mask, weighted selection and movement windows follow 801EC958,
+801ECBCC and 801EBEC4. Per-kind parameters come from FDAT slot 3.
+The 0xffff type is treated as a prop. Other areas reuse this controller
+provisionally. The original area-specific scripts, damage resolution,
+flight physics and special action transitions are incomplete. Movement
+uses the native walking collision approximation. The preview runs at 30 Hz.

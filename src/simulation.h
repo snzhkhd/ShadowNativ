@@ -1,0 +1,63 @@
+#pragma once
+#include "actions.h"
+#include "placements.h"
+#include "navigation.h"
+#include <iostream>
+
+inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const behavior::Profile& profile,
+                      Vector3 observer,unsigned tick,unsigned ordinal,std::mt19937& random,
+                      const navigation::Grid& collision,const navigation::Grid& visual) {
+    auto sense=behavior::evaluate(actor.position,observer,actor.rawYaw,tick,ordinal);
+    bool changed=brain.update(profile,actor.rawYaw,sense,random);
+    if (brain.action<0) return false;
+    const auto& action=profile.actions.at(brain.action);
+    Vector3 delta=behavior::motion(action,brain.phase,brain.targetYaw,actor.rawYaw);
+    actor.yaw=-actor.rawYaw*(2.f*PI/4096.f);
+    if (delta.x || delta.z) {
+        auto eye=actor.position;
+        eye.y+=navigation::eyeHeight;
+        eye=navigation::walk(collision,visual,eye,delta);
+        actor.position={eye.x,eye.y-navigation::eyeHeight,eye.z};
+    }
+    return changed;
+}
+
+// Exercise every record independently, including low-probability encounters.
+inline int checkActors() {
+    int active=0,noticed=0,moved=0,turned=0,objects=0,disabled=0;
+    for (int area=0;area<48;++area) {
+        if (!std::filesystem::exists(areaBlock(area,1))) continue;
+        auto profiles=behavior::readProfiles(area);
+        auto surface=readArea(area,5),world=readArea(area);
+        navigation::Grid collision(surface),visual(world);
+        std::mt19937 random(area);
+        for (auto actor:readCreatures(area)) {
+            if (!actor.chance) { ++disabled; continue; }
+            auto& profile=profiles.at(actor.kind);
+            auto initial=actor.position;
+            int angle=actor.rawYaw;
+            behavior::Brain brain;
+            bool alert=false,walking=false,turning=false;
+            for (unsigned tick=0;tick<300;++tick) {
+                Vector3 observer=Vector3Add(initial,tick<150 ? Vector3{1,0,1} : Vector3{-2,0,-1});
+                stepActor(actor,brain,profile,observer,tick,0,random,collision,visual);
+                if (!std::isfinite(Vector3Length(actor.position))) throw std::runtime_error("Invalid actor position");
+                alert |= brain.aware;
+                walking |= Vector3Distance(initial,actor.position)>0.001f;
+                turning |= actor.rawYaw!=angle;
+            }
+            if (profile.type==65535) {
+                if (alert || walking || turning || brain.action>=0) throw std::runtime_error("Object ran creature logic");
+                ++objects;
+            } else {
+                ++active;
+                noticed+=alert;
+                moved+=walking;
+                turned+=turning;
+            }
+        }
+    }
+    std::cout << active << " creature candidates, " << noticed << " alerted, " << moved << " moved, "
+              << turned << " turned, " << objects << " objects, " << disabled << " disabled\n";
+    return (noticed && moved && turned && objects) ? 0 : 1;
+}

@@ -60,7 +60,7 @@ inline std::vector<CreaturePlacement> readCreatures(int area) {
         const int slot=5*row[1];
         const int yaw=word(row,16);
         auto model=folder/(std::to_string(10000+slot).substr(1)+".bin");
-        result.push_back({{coord(0),-coord(1),coord(2)},(yaw&4095)*(2.f*PI/4096.f),
+        result.push_back({{coord(0),-coord(1),coord(2)},-(yaw&4095)*(2.f*PI/4096.f),
                           slot,id,model,row[0],tile,row[1],cell[7],yaw});
     }
     return result;

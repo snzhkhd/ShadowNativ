@@ -1,6 +1,5 @@
 #pragma once
-#include "placements.h"
-#include "behavior.h"
+#include "simulation.h"
 #include "flight.h"
 #include "morph.h"
 #include "scene.h"
@@ -27,9 +26,13 @@ class Population {
         CreaturePlacement spawn;
         Model* model;
         MorphPlayer::Cursor cursor{};
+        behavior::Brain brain{};
     };
     std::map<std::filesystem::path,Model> models;
     std::vector<Actor> actors;
+    std::array<behavior::Profile,16> profiles;
+    unsigned tick=0;
+    std::mt19937 random;
     int selected=-1;
     float accumulator=0;
 
@@ -43,6 +46,9 @@ public:
     bool visible=true;
 
     void load(int area) {
+        tick=0;
+        profiles=behavior::readProfiles(area);
+        random.seed(0x53540000u+area);
         actors.clear();
         models.clear();
         selected=-1;
@@ -53,7 +59,7 @@ public:
             if (!behavior::passesChance(placement.chance,rolls()&32767u)) continue;
             if (placement.rawYaw==65535) {
                 placement.rawYaw=(rolls()&32767u)>>3;
-                placement.yaw=placement.rawYaw*(2.f*PI/4096.f);
+                placement.yaw=-placement.rawYaw*(2.f*PI/4096.f);
             }
             auto [it,created]=models.try_emplace(placement.model);
             if (created) it->second.load(placement.model);
@@ -61,12 +67,23 @@ public:
         }
     }
 
-    void update(float seconds) {
+    void update(float seconds, Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual) {
         if (paused) return;
         accumulator+=std::clamp(seconds,0.f,0.1f)*30.f;
         while (accumulator>=1.f) {
             accumulator-=1.f;
-            for (auto& actor:actors) actor.model->animation.advance(actor.cursor,1.f);
+            unsigned ordinal=0;
+            for (auto& actor:actors) {
+                auto& a=actor.spawn;
+                auto& animation=actor.model->animation;
+                const auto& profile=profiles.at(a.kind);
+                if (stepActor(a,actor.brain,profile,observer,tick,ordinal++,random,collision,visual)) {
+                    int clip=profile.actions[actor.brain.action].clip;
+                    if (size_t(clip)<animation.count()) actor.cursor={size_t(clip)};
+                }
+                if (profile.type!=65535) animation.advance(actor.cursor,1.f);
+            }
+            ++tick;
         }
     }
 
@@ -114,6 +131,11 @@ public:
             paused?"resume":"pause"),20,74,16,SKYBLUE);
         if (selected>=0 && visible) {
             auto& a=actors[selected].spawn;
+            auto& brain=actors[selected].brain;
+            if (brain.action>=0)
+                DrawText(TextFormat("%s   Action %02X   Angle %d   Range %.2f",
+                    brain.aware?"Alert":"Idle",profiles[a.kind].actions[brain.action].code,
+                    brain.perception.angleError,brain.perception.horizontal/2048.f),20,122,16,GOLD);
             DrawText(TextFormat("Record %d   Tile %d   Model %d",a.id,a.tile,a.slot),20,98,16,LIGHTGRAY);
         }
     }

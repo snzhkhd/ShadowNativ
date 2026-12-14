@@ -1,4 +1,4 @@
-#include "behavior.h"
+#include "actions.h"
 #include <iostream>
 
 int main() {
@@ -24,5 +24,25 @@ int main() {
         auto original=(std::uint64_t(r)*0xC86A7891u)>>40;
         if (original!=r/327u) return 7;
     }
+    if (turn(4090,10,8)!=2 || turn(10,4090,8)!=2 || turn(0,2048,20)!=20) return 8;
+    Profile def;
+    def.type=2;
+    def.sight=32;
+    def.reach=8;
+    def.preference=255;
+    def.options=0x37;
+    def.actions={{0,0,100,1,128},{0x20,1,100,16,128},{0x20,2,100,16,128}};
+    auto front=evaluate(origin,{0,0,-0.5f},0,0,0);
+    auto back=evaluate(origin,{0,0,0.5f},0,0,0);
+    if (!detects(front,32,false,20000) || detects(back,32,false,20000)) return 9;
+    if (detects(evaluate(origin,{0,0,5},0,0,0),32,true,0)) return 10;
+    if (decide(def,front,true,true,0)!=16 || decide(def,back,true,true,0)!=2) return 11;
+    if (choose(def,16,0)!=2 || choose(def,16,32767)!=1 || choose(def,4,0)!=-1) return 12;
+    int yaw=0;
+    Action stride{0x10,0,1,4,256,{2048,1024,0,0}};
+    auto step=motion(stride,0,512,yaw);
+    if (step.z!=-0.125f || yaw!=0) return 13;
+    step=motion(stride,1024,512,yaw);
+    if (step.z!=0 || yaw!=128) return 14;
     std::cout << "Creature perception and activation tests passed\n";
 }

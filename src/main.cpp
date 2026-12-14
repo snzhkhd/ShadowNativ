@@ -10,6 +10,7 @@ namespace fs = std::filesystem;
 
 int main(int argc, char** argv) try {
     const std::string option = argc>1 ? argv[1] : "0";
+    if (option=="--check-actors") return checkActors();
     if (option=="--export-pages") {
         SetTraceLogLevel(LOG_WARNING);
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
@@ -28,7 +29,9 @@ int main(int argc, char** argv) try {
             std::vector<TileVertex> corners;
             readArea(i,4,&corners);
             AreaAtlas atlas(i,corners);
+            auto profiles=behavior::readProfiles(i);
             for (const auto& actor:readCreatures(i)) {
+                if (size_t(actor.kind)>=profiles.size()) throw std::runtime_error("Invalid kind");
                 if (!fs::is_regular_file(actor.model)) throw std::runtime_error(actor.model.string());
                 ++placements;
             }
@@ -200,7 +203,7 @@ int main(int argc, char** argv) try {
                 player.sample(capture ? 0.f : GetFrameTime(),corners,vertices);
                 scene.updatePositions(vertices);
             }
-            if (!model) population.update(GetFrameTime());
+            if (!model) population.update(GetFrameTime(),flight.camera.position,*collision,*fallback);
             BeginDrawing();
             ClearBackground({21,25,31,255});
             BeginMode3D(flight.camera);
