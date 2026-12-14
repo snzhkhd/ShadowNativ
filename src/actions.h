@@ -225,7 +225,8 @@ struct Brain {
         if (action>=0) {
             int speed=def.actions[action].speed;
             phase+=speed;
-            if (speed && phase>=0 && phase<4096) return false;
+            // 801ED964: reverse playback completes on zero, including exact divisors.
+            if (speed<0 ? phase>0 : speed>0 && phase<4096) return false;
             if (!speed && !p.think) return false;
         } else if (!p.think) return false;
         aware=detects(p,def.sight,aware,roll());

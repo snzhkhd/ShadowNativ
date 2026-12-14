@@ -80,5 +80,20 @@ int main() {
         move.exit=24;
         if (state.transition(sequence,1)!=1 || state.transition(sequence,0)!=0) return 27;
     }
+    for (int speed:{-512,-192,512,192}) {
+        Profile loop;
+        loop.type=0;
+        loop.actions.push_back({0x15,0,1,1,speed});
+        Brain brain;
+        std::mt19937 rng(42);
+        auto observer=evaluate(origin,{0,0,-1},0,0,0);
+        int duration=(4095/std::abs(speed))+1;
+        int start=speed<0 ? 4096 : 0;
+        for (int tick=0;tick<=duration*2;++tick) {
+            if (brain.update(loop,0,observer,rng)!=(tick%duration==0)) return 28;
+            if (brain.phase!=start+(tick%duration)*speed) return 29;
+            if (brain.update(loop,0,dormant,rng) || brain.phase!=start+(tick%duration)*speed) return 30;
+        }
+    }
     std::cout << "Creature perception and activation tests passed\n";
 }
