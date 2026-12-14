@@ -21,6 +21,15 @@ and edit the copy. See below for environment texture overrides in the 3D viewer.
 Extraction overwrites generated files but leaves overrides alone.
 Indexed TIM previews use the first palette and approximate transparency.
 
+## First-person exploration
+
+Run ShadowNative.cmd without arguments to start on foot in area 0.
+Use WASD to walk, mouse to look, Shift to run and hold left Alt to release
+the pointer. F1 toggles diagnostics. G switches to flight, Home returns to
+the entrance in area 0. Escape quits. Passing an area number explicitly
+opens the overview as before. This is an exploration build with no combat
+damage or story progression.
+
 ## Disc layout
 
 assets/index.json lists the original ISO paths, LBAs and archive slots.

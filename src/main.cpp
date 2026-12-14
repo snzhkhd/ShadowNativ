@@ -131,7 +131,14 @@ int main(int argc, char** argv) try {
             fallback.emplace(visual);
         };
         if (!model) indexArea();
+        auto spawnPlayer = [&]() {
+            flight.place(navigation::spawn,-PI/2);
+            walking=true;
+        };
+        if (argc==1 || (area==0 && command=="--spawn-capture")) spawnPlayer();
+        bool debug=!walking;
         while (!WindowShouldClose()) {
+            if (IsKeyPressed(KEY_F1)) debug=!debug;
             int step = IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
             if (model && step) {
                 int index=int(std::find(siblings.begin(),siblings.end(),modelFile)-siblings.begin());
@@ -149,6 +156,7 @@ int main(int argc, char** argv) try {
                 visual = readArea(area,4,&corners);
                 indexArea();
                 vertices = secondary ? surface : visual;
+                debug = true;
                 walking = false;
                 scene.upload(vertices,secondary || !textures ? -1 : area,corners);
                 flight.frame(player.bounds(scene.bounds,corners),!model);
@@ -165,15 +173,13 @@ int main(int argc, char** argv) try {
             if ((!model || !tim.empty()) && !secondary && textures && IsKeyPressed(KEY_R))
                 scene.upload(vertices,area,corners,tim);
             if (IsKeyPressed(KEY_F)) {
+                debug = true;
                 walking = false;
                 flight.frame(player.bounds(scene.bounds,corners),!model);
             }
-            if (area==0 && (IsKeyPressed(KEY_HOME) || command=="--spawn-capture")) {
-                flight.place(navigation::spawn,-PI/2);
-                walking = true;
-            }
+            if (area==0 && IsKeyPressed(KEY_HOME)) spawnPlayer();
             if (!model && IsKeyPressed(KEY_G)) {
-                if (walking) walking = false;
+                if (walking) { walking=false; debug=true; }
                 else if (auto eye = navigation::land(*collision,flight.camera.position)) {
                     flight.camera.target = Vector3Add(flight.camera.target,Vector3Subtract(*eye,flight.camera.position));
                     flight.camera.position = *eye;
@@ -185,7 +191,7 @@ int main(int argc, char** argv) try {
                 if (IsKeyPressed(KEY_SPACE)) population.paused=!population.paused;
                 if (IsKeyPressed(KEY_N) || command=="--creature-capture") {
                     int target=argc>next+1 ? std::max(0,std::stoi(argv[next+1])) : -1;
-                    if (population.focus(flight,*fallback,target)) walking=false;
+                    if (population.focus(flight,*fallback,target)) { walking=false; debug=true; }
                 }
             }
             if (IsKeyPressed(KEY_TAB)) wire = !wire;
@@ -226,14 +232,16 @@ int main(int argc, char** argv) try {
             scene.draw(material,wire);
             if (!model && !secondary) population.draw(material,wire,textures);
             EndMode3D();
-            if (!model) population.hud();
-            DrawText(TextFormat("%s   /   %i triangles",model ? (modelFile.filename().string()+"   [Left / Right]").c_str() : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
-            if (player.count()) DrawText(TextFormat("N: clip %d/%d    Space: %s    T: textures",
-                int(player.current()+1),int(player.count()),player.paused?"resume":"pause"),20,48,16,SKYBLUE);
-            if (!model) DrawText(TextFormat("G: walk/fly    T: textures    R: reload    C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
-                secondary ? 5 : 4, walking ? "Walk" : "Flight",flight.camera.position.x,
-                flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
-            DrawText("RMB look    WASD move    Q/E height    Shift boost    F frame    Tab wire    Home spawn (area 0)",20,GetScreenHeight()-32,16,LIGHTGRAY);
+            if (debug) {
+                if (!model) population.hud();
+                DrawText(TextFormat("%s   /   %i triangles",model ? (modelFile.filename().string()+"   [Left / Right]").c_str() : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
+                if (player.count()) DrawText(TextFormat("N: clip %d/%d    Space: %s    T: textures",
+                    int(player.current()+1),int(player.count()),player.paused?"resume":"pause"),20,48,16,SKYBLUE);
+                if (!model) DrawText(TextFormat("G: walk/fly    T: textures    R: reload    C: FDAT %d    %s    XYZ  %.2f  %.2f  %.2f",
+                    secondary ? 5 : 4, walking ? "Walk" : "Flight",flight.camera.position.x,
+                    flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
+                DrawText(walking ? "Mouse look    WASD move    Shift run    Left Alt cursor    F1 hide info    G fly" : "RMB look    WASD move    Q/E height    Shift boost    F frame    Tab wire    Home spawn (area 0)",20,GetScreenHeight()-32,16,LIGHTGRAY);
+            }
             if (capture) TakeScreenshot("scene.png");
             EndDrawing();
             if (capture) break;

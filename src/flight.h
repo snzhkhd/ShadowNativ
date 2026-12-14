@@ -53,7 +53,8 @@ public:
     }
 
     void update(float dt, bool walking) {
-        const bool held = IsWindowFocused() && IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+        const bool focused = IsWindowFocused() && !IsWindowHidden();
+        const bool held = focused && (walking ? !IsKeyDown(KEY_LEFT_ALT) : IsMouseButtonDown(MOUSE_BUTTON_RIGHT));
         if (held != looking) {
             looking = held;
             if (held) DisableCursor();
@@ -63,7 +64,7 @@ public:
             yaw += delta.x * 0.003f;
             pitch = std::clamp(pitch - delta.y * 0.003f, -1.55f, 1.55f);
         }
-        if (!IsWindowFocused()) return;
+        if (!focused || (walking && !held)) return;
 
         const Vector3 right{std::cos(yaw), 0, std::sin(yaw)};
         const Vector3 front = forward();
