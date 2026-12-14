@@ -17,6 +17,19 @@ class Flight {
 public:
     Camera3D camera{{0, 0, 3}, {0, 0, 0}, {0, 1, 0}, 60, CAMERA_PERSPECTIVE};
 
+    // Loaded vertices already have Y up. Reflect Z at the view boundary
+    // so placements, animation, collision and AI retain the original XZ axes.
+    Matrix view() const {
+        auto render=camera;
+        render.position.z=-render.position.z;
+        render.target.z=-render.target.z;
+        return MatrixMultiply(MatrixScale(1,1,-1),GetCameraMatrix(render));
+    }
+
+    Vector3 right() const {
+        return {-std::cos(yaw),0,-std::sin(yaw)};
+    }
+
     void frame(BoundingBox box, bool overview = false) {
         yaw = 0;
         pitch = overview ? -0.98f : -0.25f;
@@ -61,17 +74,16 @@ public:
             else EnableCursor();
         } else if (held) {
             const auto delta = GetMouseDelta();
-            yaw += delta.x * 0.003f;
+            yaw -= delta.x * 0.003f;
             pitch = std::clamp(pitch - delta.y * 0.003f, -1.55f, 1.55f);
         }
         if (!focused || (walking && !held)) return;
 
-        const Vector3 right{std::cos(yaw), 0, std::sin(yaw)};
         const Vector3 front = forward();
         const auto axis = walking ? Vector3{std::sin(yaw),0,-std::cos(yaw)} : front;
         Vector3 movement = Vector3Add(
             Vector3Scale(axis, float(IsKeyDown(KEY_W) - IsKeyDown(KEY_S))),
-            Vector3Scale(right, float(IsKeyDown(KEY_D) - IsKeyDown(KEY_A))));
+            Vector3Scale(right(), float(IsKeyDown(KEY_D) - IsKeyDown(KEY_A))));
         if (!walking) movement.y += float(IsKeyDown(KEY_E) - IsKeyDown(KEY_Q));
         const bool fast = IsKeyDown(KEY_LEFT_SHIFT) || IsKeyDown(KEY_RIGHT_SHIFT);
         const float step = (walking ? 2.f : radius) * (fast ? 3.f : 0.6f) * std::clamp(dt, 0.f, 0.1f);

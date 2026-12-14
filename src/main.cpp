@@ -56,6 +56,15 @@ int main(int argc, char** argv) try {
             if (Vector3Distance(eye,start)>0.001f)
                 throw std::runtime_error("Tower staircase ascent failed");
         }
+        Flight entrance;
+        auto corner=navigation::walk(collision,fallback,start,{15.5f,0,0});
+        entrance.place(corner,PI/2);
+        auto right=entrance.right();
+        auto leftPath=navigation::walk(collision,fallback,corner,Vector3Scale(right,-3));
+        auto wall=navigation::walk(collision,fallback,corner,Vector3Scale(right,3));
+        if (std::abs(corner.x-10)>0.001f || leftPath.z<0.99f ||
+            Vector3Distance(wall,corner)>0.4f || Vector3Transform(leftPath,entrance.view()).x>-2.99f)
+            throw std::runtime_error("Expected a left turn at the first corridor");
         int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
@@ -113,7 +122,7 @@ int main(int argc, char** argv) try {
     if (command=="--check") return 0;
     MorphPlayer player;
     if (model) player.load(modelFile);
-    const bool capture = command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
+    const bool capture = command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
     const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
         capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
@@ -145,6 +154,11 @@ int main(int argc, char** argv) try {
             walking=true;
         };
         if (argc==1 || (area==0 && command=="--spawn-capture")) spawnPlayer();
+        if (area==0 && command=="--turn-capture") {
+            auto eye=navigation::walk(*collision,*fallback,navigation::spawn,{13.5f,0,0});
+            flight.place(eye,PI/2+0.20f);
+            walking=true;
+        }
         bool debug=!walking;
         while (!WindowShouldClose()) {
             if (IsKeyPressed(KEY_F1)) debug=!debug;
@@ -239,6 +253,7 @@ int main(int argc, char** argv) try {
             BeginDrawing();
             ClearBackground({21,25,31,255});
             BeginMode3D(flight.camera);
+            rlSetMatrixModelview(flight.view());
             scene.draw(material,wire);
             if (!model && !secondary) population.draw(material,wire,textures);
             EndMode3D();

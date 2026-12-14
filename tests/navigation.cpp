@@ -1,8 +1,18 @@
+#include "flight.h"
 #include "navigation.h"
 #include <iostream>
 #include <random>
 
 int main() {
+    Flight camera;
+    for (int i=0;i<8;++i) {
+        Vector3 eye{3,2,-7};
+        camera.place(eye,i*PI/4);
+        auto view=camera.view();
+        auto right=Vector3Transform(Vector3Add(eye,camera.right()),view);
+        auto ahead=Vector3Transform(camera.camera.target,view);
+        if (Vector3Distance(right,{1,0,0})>0.001f || Vector3Distance(ahead,{0,0,-1})>0.001f) return 11;
+    }
     // Negative grid coordinates, a floor gap, overhead obstruction and a wall.
     const std::vector<Vector3> triangles{
         {-4,0,-4},{4,0,-4},{4,0,4}, {-4,0,-4},{4,0,4},{-4,0,4},
