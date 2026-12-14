@@ -20,7 +20,7 @@ target_link_libraries(ShadowNative PRIVATE raylib)
 
 include(CTest)
 if(BUILD_TESTING)
-    foreach(test IN ITEMS navigation atlas morph)
+    foreach(test IN ITEMS navigation atlas morph behavior)
         add_executable(${test}_test tests/${test}.cpp)
         target_compile_features(${test}_test PRIVATE cxx_std_20)
         target_include_directories(${test}_test PRIVATE src)

@@ -2,7 +2,7 @@
 #include "morph.h"
 #include "atlas.h"
 #include "scene.h"
-#include "navigation.h"
+#include "population.h"
 #include <iostream>
 #include <string>
 
@@ -21,13 +21,17 @@ int main(int argc, char** argv) try {
         return 0;
     }
     if (option=="--check-all") {
-        int count=0;
+        int count=0,placements=0;
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
             std::cout << "Area " << i << " " << readArea(i).size()/3 << " triangles\n";
             readArea(i,5);
             std::vector<TileVertex> corners;
             readArea(i,4,&corners);
             AreaAtlas atlas(i,corners);
+            for (const auto& actor:readCreatures(i)) {
+                if (!fs::is_regular_file(actor.model)) throw std::runtime_error(actor.model.string());
+                ++placements;
+            }
             ++count;
         }
         const auto surface = readArea(0,5);
@@ -64,6 +68,7 @@ int main(int argc, char** argv) try {
             }
             ++models;
         }
+        std::cout << placements << " actor records\n";
         std::cout << animated << " animated models, " << clips << " clips\n";
         std::cout << count << " areas, " << models << " models, " << textured << " with creature textures\n";
         return count && models ? 0 : 1;
@@ -92,7 +97,7 @@ int main(int argc, char** argv) try {
     if (command=="--check") return 0;
     MorphPlayer player;
     if (model) player.load(modelFile);
-    const bool capture = command=="--capture" || command=="--spawn-capture";
+    const bool capture = command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
     const int captureTick = capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
     SetConfigFlags(capture ? FLAG_WINDOW_HIDDEN : FLAG_WINDOW_RESIZABLE);
@@ -110,7 +115,9 @@ int main(int argc, char** argv) try {
         auto visual = vertices;
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5);
         std::optional<navigation::Grid> collision, fallback;
+        Population population;
         auto indexArea = [&]() {
+            population.load(area);
             collision.emplace(surface);
             fallback.emplace(visual);
         };
@@ -164,6 +171,14 @@ int main(int argc, char** argv) try {
                     walking = true;
                 }
             }
+            if (!model) {
+                if (IsKeyPressed(KEY_B)) population.visible=!population.visible;
+                if (IsKeyPressed(KEY_SPACE)) population.paused=!population.paused;
+                if (IsKeyPressed(KEY_N) || command=="--creature-capture") {
+                    int target=argc>next+1 ? std::max(0,std::stoi(argv[next+1])) : -1;
+                    if (population.focus(flight,*fallback,target)) walking=false;
+                }
+            }
             if (IsKeyPressed(KEY_TAB)) wire = !wire;
             auto old = flight.camera.position;
             flight.update(GetFrameTime(),walking);
@@ -185,11 +200,14 @@ int main(int argc, char** argv) try {
                 player.sample(capture ? 0.f : GetFrameTime(),corners,vertices);
                 scene.updatePositions(vertices);
             }
+            if (!model) population.update(GetFrameTime());
             BeginDrawing();
             ClearBackground({21,25,31,255});
             BeginMode3D(flight.camera);
             scene.draw(material,wire);
+            if (!model && !secondary) population.draw(material,wire,textures);
             EndMode3D();
+            if (!model) population.hud();
             DrawText(TextFormat("%s   /   %i triangles",model ? (modelFile.filename().string()+"   [Left / Right]").c_str() : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
             if (player.count()) DrawText(TextFormat("N: clip %d/%d    Space: %s    T: textures",
                 int(player.current()+1),int(player.count()),player.paused?"resume":"pause"),20,48,16,SKYBLUE);

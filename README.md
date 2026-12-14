@@ -126,3 +126,14 @@ fragments as 0001_001.png, 0001_002.png and so on. To replace one
 fragment, copy it from assets/png/ST/CHR0/M01 to the matching folder
 assets/override/ST/CHR0/M01. Keep its dimensions and name. Press R
 in the textured model view to reread the local replacements.
+
+## Level actors
+
+Press N to inspect the next loaded actor, B to hide or show actors and
+Space to pause their animation. For a reproducible view use
+./ShadowNative.cmd 1 --creature-capture 0. The number is the index after
+spawn rolls. The viewer reads up to 64 records per area from the second
+section of FDAT slot 3. These include objects such as doors. Position uses
+coarse tile coordinates and signed local offsets (sub_8004AC38). Chance
+uses the comparison from sub_8004B2DC with a fixed preview seed per area.
+This does not reproduce the global random sequence or saved world state.
