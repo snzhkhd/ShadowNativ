@@ -11,6 +11,11 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
     bool changed=brain.update(profile,actor.rawYaw,sense,random);
     if (brain.action<0) return false;
     const auto& action=profile.actions.at(brain.action);
+    auto contact=behavior::contact(action,brain.phase,sense,profile,observer.y,actor.position.y);
+    if (contact!=behavior::Contact::None) {
+        brain.last=contact;
+        if (contact==behavior::Contact::Hit) { ++brain.hits; brain.feedback=8; }
+    }
     Vector3 delta=behavior::motion(action,brain.phase,brain.targetYaw,actor.rawYaw);
     actor.yaw=-actor.rawYaw*(2.f*PI/4096.f);
     if (delta.x || delta.z) {
@@ -24,7 +29,7 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
 
 // Exercise every record independently, including low-probability encounters.
 inline int checkActors() {
-    int active=0,noticed=0,moved=0,turned=0,objects=0,disabled=0;
+    int contacts=0,active=0,noticed=0,moved=0,turned=0,objects=0,disabled=0;
     for (int area=0;area<48;++area) {
         if (!std::filesystem::exists(areaBlock(area,1))) continue;
         auto profiles=behavior::readProfiles(area);
@@ -39,7 +44,7 @@ inline int checkActors() {
             behavior::Brain brain;
             bool alert=false,walking=false,turning=false;
             for (unsigned tick=0;tick<300;++tick) {
-                Vector3 observer=Vector3Add(initial,tick<150 ? Vector3{1,0,1} : Vector3{-2,0,-1});
+                Vector3 observer=Vector3Add(initial,tick<150 ? Vector3{0.5f,0.5f,0.5f} : Vector3{-2,0.5f,-1});
                 stepActor(actor,brain,profile,observer,tick,0,random,collision,visual);
                 if (!std::isfinite(Vector3Length(actor.position))) throw std::runtime_error("Invalid actor position");
                 alert |= brain.aware;
@@ -50,6 +55,7 @@ inline int checkActors() {
                 if (alert || walking || turning || brain.action>=0) throw std::runtime_error("Object ran creature logic");
                 ++objects;
             } else {
+                contacts+=brain.hits;
                 ++active;
                 noticed+=alert;
                 moved+=walking;
@@ -58,6 +64,6 @@ inline int checkActors() {
         }
     }
     std::cout << active << " creature candidates, " << noticed << " alerted, " << moved << " moved, "
-              << turned << " turned, " << objects << " objects, " << disabled << " disabled\n";
+              << turned << " turned, " << objects << " objects, " << disabled << " disabled, " << contacts << " contacts\n";
     return (noticed && moved && turned && objects) ? 0 : 1;
 }

@@ -130,13 +130,17 @@ public:
     void hud() const {
         DrawText(TextFormat("B: actors %d   N: inspect   Space: %s",int(actors.size()),
             paused?"resume":"pause"),20,74,16,SKYBLUE);
+        for (const auto& actor:actors) if (actor.brain.feedback>0 && visible) {
+            DrawText("CONTACT",GetScreenWidth()/2-50,GetScreenHeight()-80,20,ORANGE);
+            break;
+        }
         if (selected>=0 && visible) {
             auto& a=actors[selected].spawn;
             auto& brain=actors[selected].brain;
             if (brain.action>=0)
-                DrawText(TextFormat("%s   Action %02X   Angle %d   Range %.2f",
+                DrawText(TextFormat("%s   Action %02X   Angle %d   Range %.2f   Contacts %d",
                     brain.aware?"Alert":"Idle",profiles[a.kind].actions[brain.action].code,
-                    brain.perception.angleError,brain.perception.horizontal/2048.f),20,122,16,GOLD);
+                    brain.perception.angleError,brain.perception.horizontal/2048.f,int(brain.hits)),20,122,16,GOLD);
             DrawText(TextFormat("Record %d   Tile %d   Model %d",a.id,a.tile,a.slot),20,98,16,LIGHTGRAY);
         }
     }

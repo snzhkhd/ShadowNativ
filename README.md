@@ -158,3 +158,8 @@ For a fixed simulation tick run ./ShadowNative.cmd 1 --creature-capture 2 45.
 Morph playback follows each action's 4096-unit phase. Segment lengths and
 interpolation follow sub_80033CFC. Standalone previews without an actor
 advance by 256 phase units per tick.
+
+For action 0x20 the viewer reads advance and retreat windows and up to
+three contact marks. CONTACT means the observer passed the original
+distance, height and angle checks on a marked tick. It does not deduct HP.
+Unmarked attacks and projectile actions require separate handlers.

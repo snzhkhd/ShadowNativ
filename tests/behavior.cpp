@@ -44,5 +44,17 @@ int main() {
     if (step.z!=-0.125f || yaw!=0) return 13;
     step=motion(stride,1024,512,yaw);
     if (step.z!=0 || yaw!=128) return 14;
+    Action attack{0x20,0,1,16,128};
+    attack.reach=1024;
+    attack.arc=512;
+    attack.contacts={1000,65535,65535};
+    attack.forward={1024,512,1024};
+    attack.backward={512,1024,1536};
+    if (motion(attack,768,0,yaw).z>=0 || motion(attack,1024,0,yaw).z<=0) return 15;
+    if (contact(attack,1024,front,def,0.5f,0)!=Contact::Hit) return 16;
+    if (contact(attack,1152,front,def,0.5f,0)!=Contact::None) return 17;
+    if (contact(attack,1024,back,def,0.5f,0)!=Contact::OffAxis) return 18;
+    if (contact(attack,1024,front,def,2,0)!=Contact::OutOfReach) return 19;
+    if (contact(attack,1024,evaluate(origin,{0,0,-1},0,0,0),def,0.5f,0)!=Contact::OutOfReach) return 20;
     std::cout << "Creature perception and activation tests passed\n";
 }
