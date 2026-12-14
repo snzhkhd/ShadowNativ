@@ -1,0 +1,63 @@
+#pragma once
+#include "scenery.h"
+
+// Integration checks against the local, unmodified area 4 data.
+inline void checkCemetery(Scenery& scenery) {
+    int pillars=0,rocks=0;
+    if (scenery.motions.size()!=4) throw std::runtime_error("Missing cemetery animations");
+    auto checkGates=[&]() {
+        auto mesh=readArea(4,5,nullptr,nullptr,scenery.closedTiles());
+        auto world=readArea(4);
+        navigation::Grid grid(mesh),view(world);
+        for (auto& m:scenery.motions) if (m.kind==16) {
+            for (float sign:{-1.f,1.f}) {
+                Vector3 pos{m.base.x,navigation::eyeHeight,m.base.z+sign*0.95f};
+                auto target=Vector3Add(pos,{0,0,-sign});
+                auto stop=navigation::walk(grid,view,pos,{0,0,-sign*1.9f});
+                bool use=scenery.nearby({pos,target,{0,1,0},60,CAMERA_PERSPECTIVE},grid)==&m;
+                bool crossed=(stop.z-m.base.z)*sign<0;
+                if (crossed==m.closed() || use!=m.usable())
+                    throw std::runtime_error("Door collision or interaction mismatch");
+            }
+        }
+    };
+    checkGates();
+    auto graveFloor=[&](const Scenery& state) {
+        auto mesh=readArea(4,5,nullptr,nullptr,state.closedTiles());
+        navigation::Grid grid(mesh);
+        auto hit=grid.nearest({{14,1,18},{0,-1,0}},4);
+        return hit.distance;
+    };
+    auto closedDepth=graveFloor(scenery);
+    auto original=scenery.vertices;
+    for (auto& motion:scenery.motions) motion.playing=true;
+    for (int tick=0;tick<32;++tick) scenery.update(1.f/30,{15,1,18});
+    checkGates();
+    for (int tick=32;tick<80;++tick) scenery.update(1.f/30,{15,1,18});
+    for (auto& motion:scenery.motions) {
+        auto end=motion.first+scenery.models.at(motion.kind).mesh.size();
+        float change=0;
+        for (size_t j=motion.first;j<end;++j)
+            change=std::max(change,Vector3Distance(original[j],scenery.vertices[j]));
+        if (change<0.01f) throw std::runtime_error("Stationary event model");
+        if (motion.mode==0xfc && (motion.phase!=4095 || motion.usable()))
+            throw std::runtime_error("Grave did not latch");
+    }
+    for (int tick=0;tick<150;++tick) scenery.update(1.f/30,{0,1,0});
+    for (auto& motion:scenery.motions)
+        if (motion.usable()!=(motion.mode==0xff)) throw std::runtime_error("Invalid object reset");
+    checkGates();
+    Scenery revisit(4,scenery.activated());
+    if (closedDepth>=graveFloor(revisit)) throw std::runtime_error("Grave floor did not change");
+    if (revisit.activated().count()!=2) throw std::runtime_error("Lost grave state");
+    for (auto& motion:revisit.motions)
+        if (motion.mode==0xfc && motion.phase!=4095) throw std::runtime_error("Lost open pose");
+    for (auto& body:scenery.obstacles.bodies) {
+        pillars+=body.radius==0.125f;
+        rocks+=body.radius==0.25f;
+        auto from=Vector3Add(body.feet,{1,0,0});
+        if (!body.blocks(from,body.feet) || body.blocks(body.feet,from))
+            throw std::runtime_error("Invalid scenery collision");
+    }
+    if (pillars!=8 || rocks!=5) throw std::runtime_error("Missing cemetery obstacles");
+}

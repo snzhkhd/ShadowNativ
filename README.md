@@ -200,6 +200,9 @@ additional texture data. Type 50 scenery uses the original clip speed, one-shot,
 E is a provisional trigger for one-shot and returning objects. The command
 4 --grave-use captures the first grave after activation. One-shot events
 remain open across area changes during the current session. Player and creature movement use the radius in definition +4,
-with vertical bounds from the model. Zero-radius objects are left passable.
+with vertical bounds from the model. Zero-radius objects have no cylinder. Interior doors and grave covers in
+area 4 swap their paired FDAT collision tiles at phase 0xC00. This timing
+is provisional. The floor and both approaches to each door are checked
+by --check-all.
 For short definition sections the area 0 table is used as a fallback. Use 4 --scenery-capture
 for the pillars and 4 --graves-capture for the graveyard.

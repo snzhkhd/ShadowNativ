@@ -23,6 +23,8 @@ struct Scenery {
         Vector3 base;
         Matrix transform;
         int phase=0;
+        int tile=-1,alternate=-1;
+        bool closed() const { return tile>=0 && phase<0xc00; }
         bool playing=false;
         bool usable() const { return (mode==0xfc || mode==0xff) && !playing && !phase; }
         // sub_80050768, states 1..4. FC latches, FF returns after leaving.
@@ -40,6 +42,13 @@ struct Scenery {
     std::map<int,Model> models;
     std::vector<Motion> motions;
     float ticks=0;
+    bool collisionChanged=false;
+    TileSwaps closedTiles() const {
+        TileSwaps swaps;
+        for (auto& motion:motions) if (motion.closed())
+            swaps.emplace_back(motion.tile,motion.alternate);
+        return swaps;
+    }
 
     Motion* nearby(Camera3D camera,const navigation::Grid& walls) {
         auto forward=Vector3Normalize(Vector3Subtract(camera.target,camera.position));
@@ -53,7 +62,7 @@ struct Scenery {
             if (distance>=range) continue;
             auto dir=Vector3Normalize(delta);
             if (Vector3DotProduct(dir,forward)<0.6f ||
-                walls.nearest({camera.position,dir},distance-0.1f).hit) continue;
+                walls.nearest({camera.position,dir},std::max(0.f,distance-(motion.kind==16 ? 0.65f : 0.1f))).hit) continue;
             range=distance;
             best=&motion;
         }
@@ -67,10 +76,12 @@ struct Scenery {
         bool dirty=false;
         std::vector<Vector3> pose;
         for (auto& motion:motions) {
+            bool closed=motion.closed();
             int before=motion.phase;
             auto d=Vector3Subtract(eye,motion.base);
             float distance=std::hypot(d.x,d.z);
             for (int i=0;i<steps;++i) motion.tick(distance);
+            if (closed!=motion.closed()) collisionChanged=true;
             if (before==motion.phase) continue;
             const auto& model=models.at(motion.kind);
             model.animation.pose({0,float(motion.phase)},model.mesh,pose);
@@ -125,8 +136,15 @@ struct Scenery {
             if (animation.count()) {
                 int phase=(def[0]==50 && r[17]==0xfc && used.test(record)) ? 4095 : 0;
                 animation.pose({0,float(phase)},mesh,positions);
-                if (def[0]==50 && r[16] && (r[17]==0xfc || r[17]==0xff || r[17]==0xfe))
-                    motions.push_back({kind,r[17],r[16],record,vertices.size(),base,transform,phase});
+                if (def[0]==50 && r[16] && (r[17]==0xfc || r[17]==0xff || r[17]==0xfe)) {
+                    auto& m=motions.emplace_back(Motion{kind,r[17],r[16],record,vertices.size(),base,transform,phase});
+                    // Verified paired collision meshes for passage doors and grave covers.
+                    if ((kind==16 || kind==28) && r[22]==1 && half(18)==half(14) &&
+                        unsigned(half(18))<512 && unsigned(half(20))<512) {
+                        m.tile=half(18);
+                        m.alternate=half(20);
+                    }
+                }
             }
             for (size_t j=0;j<mesh.size();++j) {
                 auto v=mesh[j];

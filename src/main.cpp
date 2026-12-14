@@ -1,3 +1,4 @@
+#include "check_scenery.h"
 #include "scenery.h"
 #include "travel.h"
 #include "flight.h"
@@ -33,37 +34,7 @@ int main(int argc, char** argv) try {
             AreaAtlas atlas(i,corners);
             Scenery scenery(i);
             props+=scenery.count;
-            if (i==4) {
-                int pillars=0,rocks=0;
-                if (scenery.motions.size()!=4) throw std::runtime_error("Missing cemetery animations");
-                auto original=scenery.vertices;
-                for (auto& motion:scenery.motions) motion.playing=true;
-                for (int tick=0;tick<80;++tick) scenery.update(1.f/30,{15,1,18});
-                for (auto& motion:scenery.motions) {
-                    auto end=motion.first+scenery.models.at(motion.kind).mesh.size();
-                    float change=0;
-                    for (size_t j=motion.first;j<end;++j)
-                        change=std::max(change,Vector3Distance(original[j],scenery.vertices[j]));
-                    if (change<0.01f) throw std::runtime_error("Stationary event model");
-                    if (motion.mode==0xfc && (motion.phase!=4095 || motion.usable()))
-                        throw std::runtime_error("Grave did not latch");
-                }
-                for (int tick=0;tick<150;++tick) scenery.update(1.f/30,{0,1,0});
-                for (auto& motion:scenery.motions)
-                    if (motion.usable()!=(motion.mode==0xff)) throw std::runtime_error("Invalid object reset");
-                Scenery revisit(i,scenery.activated());
-                if (revisit.activated().count()!=2) throw std::runtime_error("Lost grave state");
-                for (auto& motion:revisit.motions)
-                    if (motion.mode==0xfc && motion.phase!=4095) throw std::runtime_error("Lost open pose");
-                for (auto& body:scenery.obstacles.bodies) {
-                    pillars+=body.radius==0.125f;
-                    rocks+=body.radius==0.25f;
-                    auto from=Vector3Add(body.feet,{1,0,0});
-                    if (!body.blocks(from,body.feet) || body.blocks(body.feet,from))
-                        throw std::runtime_error("Invalid scenery collision");
-                }
-                if (pillars!=8 || rocks!=5) throw std::runtime_error("Missing cemetery obstacles");
-            }
+            if (i==4) checkCemetery(scenery);
             if (!scenery.corners.empty()) {
                 AreaAtlas objectAtlas(i,scenery.corners);
                 missing+=objectAtlas.missingCorners;
@@ -242,12 +213,17 @@ int main(int argc, char** argv) try {
         bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
         std::vector<unsigned char> zones;
-        auto surface = model ? std::vector<Vector3>{} : readArea(area,5,nullptr,&zones);
+        std::vector<Vector3> surface;
         std::optional<navigation::Grid> collision, fallback;
         Population population;
         std::optional<Scenery> props;
         std::array<Scenery::Memory,48> objectMemory{};
         std::vector<travel::Passage> doors;
+        auto rebuildCollision = [&]() {
+            surface=readArea(area,5,nullptr,&zones,props->closedTiles());
+            collision.emplace(surface);
+            props->collisionChanged=false;
+        };
         auto indexArea = [&]() {
             population.load(area);
             auto& scenery=props.emplace(area,objectMemory.at(area));
@@ -256,7 +232,7 @@ int main(int argc, char** argv) try {
                 objects.emplace().upload(scenery.vertices,area,scenery.corners,{},true);
             doors=travel::passages(area);
             travel::blackOutPortals(doors,visual,corners);
-            collision.emplace(surface);
+            rebuildCollision();
             fallback.emplace(visual);
         };
         if (!model) indexArea();
@@ -321,7 +297,6 @@ int main(int argc, char** argv) try {
                 objectMemory.at(area)=props->activated();
                 if (destination) area=destination->area;
                 else do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
-                surface = readArea(area,5,nullptr,&zones);
                 visual = readArea(area,4,&corners);
                 indexArea();
                 vertices = secondary ? surface : visual;
@@ -393,6 +368,13 @@ int main(int argc, char** argv) try {
             if (!model) {
                 if (objects && !population.paused && props->update(GetFrameTime(),flight.camera.position))
                     objects->updatePositions(props->vertices);
+                if (props->collisionChanged) {
+                    rebuildCollision();
+                    if (secondary) {
+                        vertices=surface;
+                        scene.upload(vertices,-1,corners);
+                    }
+                }
                 size_t triangle=0;
                 Ray down{flight.camera.position,{0,-1,0}};
                 auto hit=collision->nearest(down,4.f,&triangle);

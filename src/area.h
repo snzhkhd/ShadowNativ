@@ -12,8 +12,10 @@ inline std::filesystem::path areaBlock(int area, int slot) {
     return std::filesystem::is_regular_file(mod) ? mod : "assets"/key;
 }
 
+using TileSwaps=std::vector<std::pair<int,int>>;
+
 inline std::vector<Vector3> readArea(int area, int slot = 4, std::vector<TileVertex>* corners = nullptr,
-                                     std::vector<unsigned char>* zones = nullptr) {
+                                     std::vector<unsigned char>* zones = nullptr, const TileSwaps& swaps={}) {
     if (corners) corners->clear();
     if (zones) zones->clear();
     auto tiles = loadTexturedTiles(areaBlock(area,slot));
@@ -22,10 +24,13 @@ inline std::vector<Vector3> readArea(int area, int slot = 4, std::vector<TileVer
     std::vector<Vector3> vertices;
     // The first 512 records in FDAT slot 1 describe static tile instances.
     // 4096 game units per placement step, 2048 game units per render unit.
-    for (int i=0;i<512;++i) {
-        std::array<unsigned char,12> record{};
+    std::array<std::array<unsigned char,12>,512> records{};
+    for (auto& record:records)
         if (!layout.read(reinterpret_cast<char*>(record.data()),record.size()))
             throw std::runtime_error("Truncated placement table");
+    // Only the mesh index is exchanged. Cell flags, rotation and zone stay put.
+    for (auto [a,b]:swaps) std::swap(records.at(a)[0],records.at(b)[0]);
+    for (const auto& record:records) {
         if (record[8]==255) continue;
         if (record[3]>3) throw std::runtime_error("Invalid tile rotation");
         const auto& tile = tiles[record[0]];
