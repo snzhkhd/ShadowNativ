@@ -13,7 +13,7 @@ struct AreaAtlas {
 
 
     AreaAtlas(int area, const std::vector<TileVertex>& corners, bool exportPages = false,
-              const std::filesystem::path& tim = {}) {
+              const std::filesystem::path& tim = {}, bool cutout=false) {
         std::vector<uint16_t> vram(1024*512);
         std::vector<bool> written(vram.size());
         std::vector<TimPatch> patches;
@@ -76,7 +76,9 @@ struct AreaAtlas {
                 auto channel=[&](int bit){return static_cast<unsigned char>(((value>>bit)&31)*255/31);};
                 int pixel=(index/8*256+y)*width+index%8*256+x;
                 covered[pixel]=true;
-                pixels[pixel]={channel(0),channel(5),channel(10),255};
+                // Only the all-zero PSX color is transparent. 0x8000 is visible black.
+                unsigned char alpha=cutout && !value ? 0 : 255;
+                pixels[pixel]={channel(0),channel(5),channel(10),alpha};
             }
             if (!tim.empty()) {
                 for (const auto& patch:patches) {

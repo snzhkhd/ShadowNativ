@@ -193,6 +193,19 @@ int main(int argc, char** argv) try {
         Scene scene;
         std::optional<Scene> objects;
         Material material = LoadMaterialDefault();
+        // Discard holes before depth writes so actors remain visible through railings.
+        Material sceneryMaterial=LoadMaterialDefault();
+        sceneryMaterial.shader=LoadShaderFromMemory(nullptr,R"glsl(#version 330
+            in vec2 fragTexCoord;
+            in vec4 fragColor;
+            uniform sampler2D texture0;
+            out vec4 finalColor;
+            void main() {
+                vec4 pixel=texture(texture0,fragTexCoord);
+                if (pixel.a<0.5) discard;
+                finalColor=pixel*fragColor;
+            }
+        )glsl");
         Flight flight;
         bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
@@ -206,7 +219,7 @@ int main(int argc, char** argv) try {
             Scenery scenery(area);
             objects.reset();
             if (!scenery.vertices.empty())
-                objects.emplace().upload(scenery.vertices,area,scenery.corners);
+                objects.emplace().upload(scenery.vertices,area,scenery.corners,{},true);
             doors=travel::passages(area);
             travel::blackOutPortals(doors,visual,corners);
             collision.emplace(surface);
@@ -347,7 +360,7 @@ int main(int argc, char** argv) try {
             BeginMode3D(flight.camera);
             rlSetMatrixModelview(flight.view());
             scene.draw(material,wire);
-            if (objects && !secondary) objects->draw(material,wire,MatrixIdentity(),textures);
+            if (objects && !secondary) objects->draw(sceneryMaterial,wire,MatrixIdentity(),textures);
             if (!model && !secondary) population.draw(material,wire,textures,crossing);
             EndMode3D();
             if (!crossing.active() && walking && !secondary && travel::nearby(doors,flight.camera.position,flight.camera.target)) {
@@ -372,6 +385,7 @@ int main(int argc, char** argv) try {
             if (snapshot) break;
             if (doorCapture) ++frame;
         }
+        UnloadMaterial(sceneryMaterial);
         UnloadMaterial(material);
     }
     CloseWindow();

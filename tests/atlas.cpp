@@ -32,6 +32,8 @@ int main() {
         vertices[i].clut = 16384+i;
     }
     AreaAtlas atlas(0,vertices);
+    AreaAtlas cutout(0,vertices,false,{},true);
+    if (cutout.pixels[0].a!=0 || atlas.pixels[0].a!=255 || cutout.pixels[255*cutout.width].a!=255) return 4;
     std::filesystem::remove(path);
     std::filesystem::remove(other);
     auto sample = [&](int i) {

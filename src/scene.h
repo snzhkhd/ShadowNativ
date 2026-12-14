@@ -19,7 +19,7 @@ public:
     ~Scene() { if (texture.id) UnloadTexture(texture); if (mesh.vertices) UnloadMesh(mesh); }
 
     void upload(const std::vector<Vector3>& vertices, int area, const std::vector<TileVertex>& corners,
-                const std::filesystem::path& tim = {}) {
+                const std::filesystem::path& tim = {},bool cutout=false) {
         if (vertices.empty() || vertices.size()%3 || vertices.size()>10000000)
             throw std::runtime_error("Invalid triangle list");
         if (mesh.vertices) UnloadMesh(mesh);
@@ -27,7 +27,7 @@ public:
         if (texture.id) UnloadTexture(texture);
         texture = {};
         if (area>=0 || !tim.empty()) {
-            AreaAtlas atlas(area,corners,false,tim);
+            AreaAtlas atlas(area,corners,false,tim,cutout);
             if (atlas.uv.size()!=vertices.size()) throw std::runtime_error("Mismatched texture coordinates");
             if (atlas.missingCorners < corners.size()) {
                 Image image{atlas.pixels.data(),atlas.width,atlas.height,1,PIXELFORMAT_UNCOMPRESSED_R8G8B8A8};
