@@ -81,7 +81,8 @@ public:
         return false;
     }
 
-    void update(float seconds, Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual,int floorZone,bool walking=false) {
+    void update(float seconds, Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual,int floorZone,bool walking=false,
+                const navigation::Obstacles& obstacles={}) {
         if (paused) return;
         accumulator+=std::clamp(seconds,0.f,0.1f)*30.f;
         while (accumulator>=1.f) {
@@ -102,7 +103,7 @@ public:
                 actor.active=active;
                 if (!active) continue;
                 ++ordinal;
-                if (stepActor(a,actor.brain,profile,observer,sense,random,collision,visual,walking && visible)) {
+                if (stepActor(a,actor.brain,profile,observer,sense,random,collision,visual,walking && visible,obstacles)) {
                     int clip=profile.actions[actor.brain.action].clip;
                     if (size_t(clip)<animation.count()) actor.cursor={size_t(clip)};
                 }

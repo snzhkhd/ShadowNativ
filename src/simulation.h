@@ -11,7 +11,8 @@ inline navigation::Body creatureBody(Vector3 feet,const behavior::Profile& profi
 
 inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const behavior::Profile& profile,
                       Vector3 observer,behavior::Perception sense,std::mt19937& random,
-                      const navigation::Grid& collision,const navigation::Grid& visual,bool solidObserver=false) {
+                      const navigation::Grid& collision,const navigation::Grid& visual,bool solidObserver=false,
+                      const navigation::Obstacles& obstacles={}) {
     bool changed=brain.update(profile,actor.rawYaw,sense,random);
     if (!sense.update || brain.action<0) return false;
     const auto& action=profile.actions.at(brain.action);
@@ -29,6 +30,7 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
         auto feet=Vector3Subtract(observer,{0,navigation::eyeHeight,0});
         constexpr float creatureStepLimit=0.18f;
         eye=navigation::walk(collision,visual,eye,delta,[&](Vector3 from,Vector3 to) {
+            if (obstacles.blocks(from,to,body.radius,body.height)) return true;
             // In the moving creature's frame the player travels in reverse.
             return solidObserver && body.blocks(feet,Vector3Add(feet,Vector3Subtract(from,to)));
         },creatureStepLimit);

@@ -33,6 +33,17 @@ int main(int argc, char** argv) try {
             AreaAtlas atlas(i,corners);
             Scenery scenery(i);
             props+=scenery.count;
+            if (i==4) {
+                int pillars=0,rocks=0;
+                for (auto& body:scenery.obstacles.bodies) {
+                    pillars+=body.radius==0.125f;
+                    rocks+=body.radius==0.25f;
+                    auto from=Vector3Add(body.feet,{1,0,0});
+                    if (!body.blocks(from,body.feet) || body.blocks(body.feet,from))
+                        throw std::runtime_error("Invalid scenery collision");
+                }
+                if (pillars!=8 || rocks!=5) throw std::runtime_error("Missing cemetery obstacles");
+            }
             if (!scenery.corners.empty()) {
                 AreaAtlas objectAtlas(i,scenery.corners);
                 missing+=objectAtlas.missingCorners;
@@ -91,6 +102,7 @@ int main(int argc, char** argv) try {
             navigation::Grid grid(mesh),walls(geometry);
             auto placements=readCreatures(i);
             auto definitions=behavior::readProfiles(i);
+            auto barriers=Scenery(i).obstacles;
             for (auto& door:routes[i]) {
                 for (auto& actor:placements) {
                     if (!Vector3Equals(actor.cellOrigin,door.sourceCell) || definitions.at(actor.kind).type!=65535) continue;
@@ -113,7 +125,7 @@ int main(int argc, char** argv) try {
                 for (auto& other:dest) {
                     if (other.area!=i || Vector3Distance(other.eye,Vector3Add(pos,{0,navigation::eyeHeight,0}))>0.31f) continue;
                     auto stop=navigation::walk(grid,walls,other.eye,Vector3Scale(door.approach,3),
-                        [&](Vector3 from,Vector3 to) {return travel::blocks(routes[i],from,to);});
+                        [&](Vector3 from,Vector3 to) {return barriers.blocks(from,to) || travel::blocks(routes[i],from,to);});
                     if (travel::nearby(routes[i],stop,Vector3Add(stop,door.approach))==&door) ++returns;
                     else std::cout<<"Passage blocked "<<i<<" to "<<door.area<<"\n";
                     break;
@@ -213,10 +225,12 @@ int main(int argc, char** argv) try {
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5,nullptr,&zones);
         std::optional<navigation::Grid> collision, fallback;
         Population population;
+        navigation::Obstacles obstacles;
         std::vector<travel::Passage> doors;
         auto indexArea = [&]() {
             population.load(area);
             Scenery scenery(area);
+            obstacles=std::move(scenery.obstacles);
             objects.reset();
             if (!scenery.vertices.empty())
                 objects.emplace().upload(scenery.vertices,area,scenery.corners,{},true);
@@ -328,7 +342,7 @@ int main(int argc, char** argv) try {
             if (walking) {
                 auto delta = Vector3Subtract(flight.camera.position,old);
                 auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z},
-                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || population.blocksPlayer(from,to)); });
+                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || obstacles.blocks(from,to) || population.blocksPlayer(from,to)); });
                 auto correction = Vector3Subtract(eye,flight.camera.position);
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;
@@ -351,9 +365,9 @@ int main(int argc, char** argv) try {
                 int zone=hit.hit ? zones.at(triangle) : 255;
                 if (capture) {
                     for (int tick=0;tick<captureTick;++tick)
-                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone);
+                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone,false,obstacles);
                     population.report();
-                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary);
+                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary,obstacles);
             }
             BeginDrawing();
             ClearBackground(crossing.active() ? BLACK : Color{21,25,31,255});

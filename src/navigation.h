@@ -72,15 +72,22 @@ struct Body {
     Vector3 feet;
     float radius,height;
 
-    bool blocks(Vector3 from,Vector3 to) const {
-        if (radius<=0 || height<=0 || to.y>=feet.y+height || to.y+eyeHeight<=feet.y) return false;
+    bool blocks(Vector3 from,Vector3 to,float moverRadius=0x300/2048.f,float moverHeight=eyeHeight) const {
+        if (radius<=0 || height<=0 || to.y>=feet.y+height || to.y+moverHeight<=feet.y) return false;
         auto squared=[&](Vector3 point) {
             float x=point.x-feet.x, z=point.z-feet.z;
             return x*x+z*z;
         };
-        constexpr float playerRadius=0x300/2048.f;
-        float limit=playerRadius+radius;
+        float limit=moverRadius+radius;
         return squared(to)<limit*limit && squared(to)<squared(from);
+    }
+};
+struct Obstacles {
+    std::vector<Body> bodies;
+    bool blocks(Vector3 from,Vector3 to,float radius=0x300/2048.f,float height=eyeHeight) const {
+        for (const auto& body:bodies)
+            if (body.blocks(from,to,radius,height)) return true;
+        return false;
     }
 };
 struct NoBodies {

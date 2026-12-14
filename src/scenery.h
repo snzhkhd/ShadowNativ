@@ -1,5 +1,6 @@
 #pragma once
 #include "events.h"
+#include "navigation.h"
 #include "morph.h"
 #include <map>
 
@@ -8,9 +9,11 @@
 struct Scenery {
     std::vector<Vector3> vertices;
     std::vector<TileVertex> corners;
+    navigation::Obstacles obstacles;
     int count=0;
 
     explicit Scenery(int area) {
+        auto defs=objectDefinitions(area);
         std::map<int,std::vector<TileVertex>> models;
         for (auto& r:readEvents(area)) {
             auto half=[&](int p) { return int16_t(r[p]+256*r[p+1]); };
@@ -37,10 +40,21 @@ struct Scenery {
                          2.f*(64-r[1])-half(10)/2048.f,
                          2.f*(r[2]-64)+half(12)/2048.f};
             auto rotation=MatrixRotateY(-half(6)*(2.f*PI/4096.f));
+            // sub_8004EEBC and sub_800492F4 use the same event scale for
+            // the model and the definition radius. Zero radius has no cylinder.
+            const auto& def=defs.at(kind);
+            int scale=(def[3]&16) ? r[16] : 128;
+            int radius=((def[4]+256*def[5])*scale)>>7;
+            float bottom=0,top=0;
             for (auto v:mesh) {
-                vertices.push_back(Vector3Add(base,Vector3Transform(v.position,rotation)));
+                auto local=Vector3Scale(Vector3Transform(v.position,rotation),scale/128.f);
+                bottom=std::min(bottom,local.y);
+                top=std::max(top,local.y);
+                vertices.push_back(Vector3Add(base,local));
                 corners.push_back(v);
             }
+            if (radius && top>bottom)
+                obstacles.bodies.push_back({{base.x,base.y+bottom,base.z},radius/2048.f,top-bottom});
             ++count;
         }
     }
