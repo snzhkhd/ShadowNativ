@@ -29,6 +29,46 @@ inline void checkCemetery(Scenery& scenery) {
         }
     };
     checkGates();
+    {
+        Scenery test(4);
+        auto mesh=readArea(4,5,nullptr,nullptr,test.closedTiles());
+        auto world=readArea(4);
+        navigation::Grid grid(mesh),view(world);
+        using Rise=behavior::GraveRise;
+        Rise rise;
+        auto approach=[&](int record,float x,float z) {
+            Vector3 pos{x,navigation::eyeHeight,z-1.5f};
+            for (int step=0;step<30;++step) {
+                pos=navigation::walk(grid,view,pos,{0,0,.05f},
+                    [&](Vector3 from,Vector3 to){return test.obstacles.blocks(from,to);});
+                auto event=test.nearby({pos,{x,pos.y,z},{0,1,0},60,CAMERA_PERSPECTIVE});
+                if (!event || event->record!=record) continue;
+                event->playing=true;
+                return pos;
+            }
+            throw std::runtime_error("Cannot approach grave "+std::to_string(record));
+        };
+        auto advance=[&](Vector3 pos) {
+            test.update(1.f/30,pos);
+            rise.advance(test.phaseOf(Rise::record));
+        };
+        auto pos=approach(12,18,16);
+        for (int i=0;i<80;++i) advance(pos);
+        if (test.phaseOf(12)!=4095 || rise.state!=Rise::State::Waiting)
+            throw std::runtime_error("Wrong grave released skeleton");
+        pos=approach(19,14,18);
+        for (int tick=1;tick<=51;++tick) {
+            advance(pos);
+            auto expected=tick<43 ? Rise::State::Waiting :
+                tick<=50 ? Rise::State::Rising : Rise::State::Released;
+            if (rise.state!=expected || (tick>=43 && tick<=50 && rise.depth!=(50-tick)*384))
+                throw std::runtime_error("Skeleton release timing mismatch");
+        }
+        Scenery restored(4,test.activated());
+        rise.advance(restored.phaseOf(Rise::record));
+        if (rise.state!=Rise::State::Released || restored.nearby({pos,{14,pos.y,18},{0,1,0},60,CAMERA_PERSPECTIVE}))
+            throw std::runtime_error("Grave reset after returning");
+    }
     auto graveFloor=[&](const Scenery& state) {
         auto mesh=readArea(4,5,nullptr,nullptr,state.closedTiles());
         navigation::Grid grid(mesh);
