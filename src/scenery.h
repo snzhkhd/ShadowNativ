@@ -3,6 +3,7 @@
 #include "navigation.h"
 #include "morph.h"
 #include <map>
+#include <bitset>
 
 // FDAT section four references shared scenery from MO.T in groups of three.
 // Build one batch per area. Keep these out of the walkable floor mesh.
@@ -17,7 +18,7 @@ struct Scenery {
         MorphPlayer animation;
     };
     struct Motion {
-        int kind,mode,speed;
+        int kind,mode,speed,record;
         size_t first;
         Vector3 base;
         Matrix transform;
@@ -80,10 +81,20 @@ struct Scenery {
         return dirty;
     }
 
-    explicit Scenery(int area) {
+    using Memory=std::bitset<350>;
+    Memory activated() const {
+        Memory state;
+        for (auto& motion:motions)
+            if (motion.mode==0xfc && (motion.phase || motion.playing)) state.set(motion.record);
+        return state;
+    }
+
+    explicit Scenery(int area,const Memory& used={}) {
         auto defs=objectDefinitions(area);
         std::vector<Vector3> positions;
+        int record=-1;
         for (auto& r:readEvents(area)) {
+            ++record;
             auto half=[&](int p) { return int16_t(r[p]+256*r[p+1]); };
             int kind=half(4);
             // 218..222 are flat labels. Higher IDs include entrances and triggers.
@@ -112,9 +123,10 @@ struct Scenery {
             float bottom=0,top=0;
             auto transform=MatrixMultiply(rotation,MatrixScale(scale/128.f,scale/128.f,scale/128.f));
             if (animation.count()) {
-                animation.pose({},mesh,positions);
+                int phase=(def[0]==50 && r[17]==0xfc && used.test(record)) ? 4095 : 0;
+                animation.pose({0,float(phase)},mesh,positions);
                 if (def[0]==50 && r[16] && (r[17]==0xfc || r[17]==0xff || r[17]==0xfe))
-                    motions.push_back({kind,r[17],r[16],vertices.size(),base,transform});
+                    motions.push_back({kind,r[17],r[16],record,vertices.size(),base,transform,phase});
             }
             for (size_t j=0;j<mesh.size();++j) {
                 auto v=mesh[j];

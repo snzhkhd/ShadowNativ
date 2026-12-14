@@ -187,7 +187,8 @@ The viewer uses the FDAT zone of the collision triangle below the camera
 as the observer zone. Transition tiles (255) retain the last known zone.
 Actors in ordinary zones wait four ticks after a change before activation.
 Actors in zone 255 can also activate within 0x7000 horizontal game units.
-Dormant actors stay visible for inspection. This is zone gating, not a
+Dormant creatures stay visible in flight for inspection. Walking hides
+them and defers spawning slots 0 through 55 within two world units. This is zone gating, not a
 line-of-sight test. The --check-actors diagnostic bypasses zone gating.
 
 ## Area scenery
@@ -197,7 +198,8 @@ loads slot 3 * kind from MO.T for IDs 0 through 217, using the original
 cell coordinates, signed offsets and yaw. Shared VRAM block 481 supplies
 additional texture data. Type 50 scenery uses the original clip speed, one-shot, return and loop modes.
 E is a provisional trigger for one-shot and returning objects. The command
-4 --grave-use captures the first grave after activation. Player and creature movement use the radius in definition +4,
+4 --grave-use captures the first grave after activation. One-shot events
+remain open across area changes during the current session. Player and creature movement use the radius in definition +4,
 with vertical bounds from the model. Zero-radius objects are left passable.
 For short definition sections the area 0 table is used as a fallback. Use 4 --scenery-capture
 for the pillars and 4 --graves-capture for the graveyard.

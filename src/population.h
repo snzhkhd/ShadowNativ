@@ -94,7 +94,8 @@ public:
                 auto& animation=actor.model->animation;
                 const auto& profile=profiles.at(a.kind);
                 auto sense=behavior::evaluate(a.position,observer,a.rawYaw,tick,ordinal);
-                bool active=zone.active(a.zone,sense.horizontal,actor.active);
+                bool active=zone.active(a.zone,sense.horizontal,actor.active) &&
+                    (!walking || actor.active || behavior::canSpawn(a.id,sense.horizontal));
                 if (!active && actor.active) {
                     a=actor.initial;
                     actor.brain={};
@@ -141,9 +142,10 @@ public:
         return true;
     }
 
-    void draw(Material material,bool wire,bool textures,const travel::Crossing& crossing) {
+    void draw(Material material,bool wire,bool textures,const travel::Crossing& crossing,bool walking) {
         if (!visible) return;
         for (const auto& actor:actors) {
+            if (walking && !actor.active && profiles.at(actor.spawn.kind).type!=65535) continue;
             auto& m=*actor.model;
             if (m.animation.count()) {
                 auto cursor=actor.cursor;

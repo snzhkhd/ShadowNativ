@@ -51,6 +51,10 @@ int main(int argc, char** argv) try {
                 for (int tick=0;tick<150;++tick) scenery.update(1.f/30,{0,1,0});
                 for (auto& motion:scenery.motions)
                     if (motion.usable()!=(motion.mode==0xff)) throw std::runtime_error("Invalid object reset");
+                Scenery revisit(i,scenery.activated());
+                if (revisit.activated().count()!=2) throw std::runtime_error("Lost grave state");
+                for (auto& motion:revisit.motions)
+                    if (motion.mode==0xfc && motion.phase!=4095) throw std::runtime_error("Lost open pose");
                 for (auto& body:scenery.obstacles.bodies) {
                     pillars+=body.radius==0.125f;
                     rocks+=body.radius==0.25f;
@@ -242,10 +246,11 @@ int main(int argc, char** argv) try {
         std::optional<navigation::Grid> collision, fallback;
         Population population;
         std::optional<Scenery> props;
+        std::array<Scenery::Memory,48> objectMemory{};
         std::vector<travel::Passage> doors;
         auto indexArea = [&]() {
             population.load(area);
-            auto& scenery=props.emplace(area);
+            auto& scenery=props.emplace(area,objectMemory.at(area));
             objects.reset();
             if (!scenery.vertices.empty())
                 objects.emplace().upload(scenery.vertices,area,scenery.corners,{},true);
@@ -313,6 +318,7 @@ int main(int argc, char** argv) try {
             }
             auto destination=crossing.advance(doorCapture ? 1.f/30 : GetFrameTime());
             if (!model && (step || destination)) {
+                objectMemory.at(area)=props->activated();
                 if (destination) area=destination->area;
                 else do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
                 surface = readArea(area,5,nullptr,&zones);
@@ -392,8 +398,9 @@ int main(int argc, char** argv) try {
                 auto hit=collision->nearest(down,4.f,&triangle);
                 int zone=hit.hit ? zones.at(triangle) : 255;
                 if (capture) {
-                    for (int tick=0;tick<captureTick;++tick)
-                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone,false,props->obstacles);
+                    int steps=walking ? (doorCapture ? 1 : 5) : captureTick;
+                    for (int tick=0;tick<steps;++tick)
+                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone,walking,props->obstacles);
                     population.report();
                 } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary,props->obstacles);
             }
@@ -403,7 +410,7 @@ int main(int argc, char** argv) try {
             rlSetMatrixModelview(flight.view());
             scene.draw(material,wire);
             if (objects && !secondary) objects->draw(sceneryMaterial,wire,MatrixIdentity(),textures);
-            if (!model && !secondary) population.draw(material,wire,textures,crossing);
+            if (!model && !secondary) population.draw(material,wire,textures,crossing,walking);
             EndMode3D();
             const char* prompt=nullptr;
             if (!crossing.active() && walking && !secondary) {

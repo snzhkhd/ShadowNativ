@@ -64,6 +64,11 @@ inline bool passesChance(int chance, unsigned random15) {
     return chance>0 && chance<255 && random15/327u<=unsigned(chance);
 }
 
+// 8004B3F8 skips admission within 0x1000 for slots 0..55 only.
+inline bool canSpawn(int slot,int horizontal) {
+    return slot>=56 || horizontal>=0x1000;
+}
+
 // State 1 retention, distinct from admission checks for dormant actors.
 inline bool allowed(int actorZone, int playerZone, int horizontal) {
     return playerZone==255 || actorZone==playerZone ||
