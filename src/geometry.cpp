@@ -82,6 +82,7 @@ Meshes decode(Bytes data, size_t count) {
     size_t total = 0;
     for (size_t i = 0; i < count; ++i) {
         if (!decodeObject(data, data.subspan(40 * i, 40), tableSize, meshes[i])) return {};
+        for (auto& vertex:meshes[i]) vertex.part=unsigned(i);
         total += meshes[i].size();
         if (total > 2000000) return {};
     }

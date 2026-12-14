@@ -11,6 +11,7 @@ struct TileVertex {
     unsigned short clut;
     unsigned short page;
     bool textured;
+    unsigned part = 0;
     unsigned vertexIndex = 0;
     Color color = WHITE;
 };

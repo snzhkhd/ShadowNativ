@@ -49,7 +49,7 @@ python tools/level.py --check
 
 The C++ loader reads FDAT placements and static meshes directly. See LEVEL.md.
 Override area blocks under assets/override/blocks/ST/COM/FDAT using the same
-file names. Standalone models use neutral shading. Animated objects,
+file names. Standalone models without companion textures use neutral shading. Animated objects,
 player physics and scripts are pending. A model preview shows the first
 decodable mesh collection in a block. Decoding checks do not verify appearance.
 
@@ -117,7 +117,7 @@ For morph animation previews run
 and use N to cycle clips, Space to pause, and Left/Right for other
 models in the same folder with companion textures. The preview
 interpolates signed vertex displacements with an estimated 30 Hz clock.
-Multi-object animations are still static. M24 and its VS counterpart
+Rigid multi-object clips use parent transforms and timed keyframes. M24 and its VS counterpart
 skip a clip whose target points at the geometry header.
 Append --capture 4 to save the pose at preview tick 4 to scene.png.
 

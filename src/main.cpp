@@ -64,7 +64,11 @@ int main(int argc, char** argv) try {
                 ++animated;
                 std::vector<Vector3> preview;
                 for (size_t c=0;c<player.count();++c) {
-                    player.sample(0.05f,corners,preview);
+                    for (int phase=0;phase<=4096;phase+=512) {
+                        player.pose({c,float(phase)},corners,preview);
+                        for (auto v:preview) if (!std::isfinite(Vector3LengthSqr(v)) || Vector3LengthSqr(v)>10000.f)
+                            throw std::runtime_error("Invalid animated bounds: "+entry.path().string());
+                    }
                     player.next();
                     ++clips;
                 }

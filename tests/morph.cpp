@@ -29,5 +29,32 @@ int main() {
     if (output.at(0).x!=0.75f) return 4;
     player.advance(first,10);
     player.pose(first,corners,output);
-    return output.at(0).x==0.25f ? 0 : 5;
+    if (output.at(0).x!=0.25f) return 5;
+
+    // Two-part transform hierarchy. Node 1 moves its child by one unit
+    // and a second keyframe adds another half unit.
+    std::vector<unsigned char> data(136);
+    auto write=[&](size_t p,unsigned x) {
+        for (int j=0;j<4;++j) data.at(p+j)=(x>>(8*j))&255;
+    };
+    write(4,0x20001); write(8,124); write(12,120); write(20,24);
+    write(24,28); write(32,2);
+    write(36,0x3000a);
+    write(44,0x04810001); write(48,2048);
+    write(60,0x02030002); write(64,1);
+    write(68,0x02020002); write(72,7);
+    write(76,0x10006); write(80,1);
+    write(84,0x04910001); write(88,1024);
+    write(120,7); write(124,65); write(132,1);
+    Rig rig;
+    rig.load(data);
+    rig.pose(0,0,corners,output);
+    if (output.at(0).x!=1) return 6;
+    rig.pose(0,4096,corners,output);
+    if (output.at(0).x!=1.5f) return 7;
+    // A self-parent must be rejected before walking the transform tree.
+    write(64,2);
+    try { Rig invalid; invalid.load(data); }
+    catch (const std::runtime_error&) { return 0; }
+    return 8;
 }

@@ -1,5 +1,5 @@
 #pragma once
-#include "geometry.h"
+#include "rig.h"
 #include <raymath.h>
 #include <fstream>
 #include <stdexcept>
@@ -19,14 +19,15 @@ public:
         float phase = 0;
     };
 private:
+    Rig rig;
     Cursor preview;
 public:
     bool paused = false;
-    size_t count() const { return clips.size(); }
+    size_t count() const { return clips.size()+rig.count(); }
     size_t current() const { return preview.clip; }
     void next() {
-        if (clips.empty()) return;
-        preview = {(preview.clip+1)%clips.size()};
+        if (!count()) return;
+        preview = {(preview.clip+1)%count()};
     }
 
     void load(const std::filesystem::path& file) {
@@ -36,6 +37,7 @@ public:
         if (length<24 || length>64*1024*1024) return;
         std::vector<unsigned char> data(static_cast<size_t>(length));
         if (!input.seekg(0).read(reinterpret_cast<char*>(data.data()),length)) return;
+        if (data[6] || data[7]) { rig.load(data); return; }
         auto half=[&](size_t p) { return data.at(p)+256*data.at(p+1); };
         auto word=[&](size_t p) -> size_t { return half(p)+65536u*half(p+2); };
         const auto n=word(4), tmd=word(8), table=word(12);
@@ -96,12 +98,13 @@ public:
     }
 
     void advance(Cursor& cursor,float ticks) const {
-        if (clips.empty()) return;
+        if (!count()) return;
         // A standalone preview has no action packet. Use 256 phase units per tick.
         cursor.phase=std::fmod(cursor.phase+ticks*256.f,4096.f);
     }
 
     void pose(const Cursor& cursor,const std::vector<TileVertex>& corners,std::vector<Vector3>& out) const {
+        if (rig.count()) return rig.pose(cursor.clip,cursor.phase,corners,out);
         if (clips.empty()) return;
         // sub_80033CFC accumulates segment lengths in a 4096-unit cycle.
         // Zero-duration segments are skipped at internal boundaries.
