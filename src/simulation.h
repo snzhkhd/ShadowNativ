@@ -13,10 +13,17 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
                       Vector3 observer,behavior::Perception sense,std::mt19937& random,
                       const navigation::Grid& collision,const navigation::Grid& visual,bool solidObserver=false,
                       const navigation::Obstacles& obstacles={}) {
-    bool changed=brain.update(profile,actor.rawYaw,sense,random);
+    // Approximate sight from the upper body, using the current door mesh.
+    auto origin=actor.position;
+    origin.y+=0.75f*profile.height/2048.f;
+    bool visible=sense.update && profile.type!=65535 &&
+        sense.horizontal<=profile.sight*256 && !collision.occludes(origin,observer) &&
+        !obstacles.occludes(origin,observer);
+    bool changed=brain.update(profile,actor.rawYaw,sense,random,visible);
     if (!sense.update || brain.action<0) return false;
     const auto& action=profile.actions.at(brain.action);
     auto contact=behavior::contact(action,brain.phase,sense,profile,observer.y,actor.position.y);
+    if (!visible && contact==behavior::Contact::Hit) contact=behavior::Contact::OutOfReach;
     if (contact!=behavior::Contact::None) {
         brain.last=contact;
         if (contact==behavior::Contact::Hit) { ++brain.hits; brain.feedback=8; }

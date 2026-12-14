@@ -45,6 +45,11 @@ int main() {
     auto edge = navigation::walk(grid,grid,*landed,{8,0,0});
     if (edge.x>4 || edge.x<3.9f) return 4;
     navigation::Body body{{0,0,-1},0.25f,1.f};
+    navigation::Obstacles obstacles{{body}};
+    if (!obstacles.occludes({-1,.5f,-1},{1,.5f,-1}) ||
+         obstacles.occludes({-1,2,-1},{1,2,-1}) ||
+         obstacles.occludes({-1,.5f,-1},{-.5f,.5f,-1})) return 15;
+    if (!grid.occludes({-3,1,-1},{-1,1,-1}) || grid.occludes({-1,1,-1},{-1,1,-1})) return 16;
     auto occupied=[&](Vector3 a,Vector3 b) { return body.blocks(a,b); };
     auto stopped=navigation::walk(grid,grid,*landed,{2,0,0},occupied);
     if (stopped.x>-.625f || stopped.x<-.71f) return 7;

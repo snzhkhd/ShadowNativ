@@ -15,6 +15,8 @@ inline void checkCemetery(Scenery& scenery) {
                 auto target=Vector3Add(pos,{0,0,-sign});
                 auto stop=navigation::walk(grid,view,pos,{0,0,-sign*1.9f});
                 bool use=scenery.nearby({pos,target,{0,1,0},60,CAMERA_PERSPECTIVE},grid)==&m;
+                if (grid.occludes(pos,Vector3Add(pos,{0,0,-sign*1.9f}))!=m.closed())
+                    throw std::runtime_error("Door visibility mismatch");
                 bool crossed=(stop.z-m.base.z)*sign<0;
                 if (crossed==m.closed() || use!=m.usable())
                     throw std::runtime_error("Door collision or interaction mismatch");

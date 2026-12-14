@@ -217,7 +217,7 @@ struct Brain {
     }
 
     // Normal action completion in the area overlay at 801ED940.
-    bool update(const Profile& def,int yaw,Perception p,std::mt19937& random) {
+    bool update(const Profile& def,int yaw,Perception p,std::mt19937& random,bool visible=true) {
         perception=p;
         if (feedback>0) --feedback;
         if (!p.update || def.type==65535) return false;
@@ -229,7 +229,7 @@ struct Brain {
             if (speed<0 ? phase>0 : speed>0 && phase<4096) return false;
             if (!speed && !p.think) return false;
         } else if (!p.think) return false;
-        aware=detects(p,def.sight,aware,roll());
+        aware=visible && detects(p,def.sight,aware,roll());
         if (action<0) bold=def.preference==255 || (def.preference!=1 && (roll()>>7)<unsigned(def.preference));
         auto decision=p;
         if (last==Contact::OffAxis) decision.angleError=std::max(512,p.angleError);

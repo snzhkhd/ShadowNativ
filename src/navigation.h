@@ -38,6 +38,16 @@ public:
     }
     Grid(std::vector<Vector3>&&) = delete;
 
+    bool occludes(Vector3 from,Vector3 to) const {
+        auto delta=Vector3Subtract(to,from);
+        auto length=Vector3Length(delta);
+        constexpr float margin=0.005f;
+        if (length<=2*margin) return false;
+        auto dir=Vector3Scale(delta,1.f/length);
+        auto origin=Vector3Add(from,Vector3Scale(dir,margin));
+        return nearest({origin,dir},length-2*margin).hit;
+    }
+
     RayCollision nearest(Ray ray, float limit, size_t* triangle=nullptr) const {
         RayCollision best{};
         best.distance = limit;
@@ -84,6 +94,20 @@ struct Body {
 };
 struct Obstacles {
     std::vector<Body> bodies;
+    bool occludes(Vector3 from,Vector3 to) const {
+        auto d=Vector3Subtract(to,from);
+        float squared=d.x*d.x+d.z*d.z;
+        if (squared<1e-8f) return false;
+        for (auto& body:bodies) {
+            auto offset=Vector3Subtract(body.feet,from);
+            float t=(offset.x*d.x+offset.z*d.z)/squared;
+            if (t<=0 || t>=1) continue;
+            float y=t*d.y-offset.y;
+            float x=t*d.x-offset.x,z=t*d.z-offset.z;
+            if (y>0 && y<body.height && x*x+z*z<body.radius*body.radius) return true;
+        }
+        return false;
+    }
     bool blocks(Vector3 from,Vector3 to,float radius=0x300/2048.f,float height=eyeHeight) const {
         for (const auto& body:bodies)
             if (body.blocks(from,to,radius,height)) return true;

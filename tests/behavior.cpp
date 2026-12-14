@@ -38,6 +38,15 @@ int main() {
     if (detects(evaluate(origin,{0,0,5},0,0,0),32,true,0)) return 10;
     if (decide(def,front,true,true,0)!=16 || decide(def,back,true,true,0)!=2) return 11;
     if (choose(def,16,0)!=2 || choose(def,16,32767)!=1 || choose(def,4,0)!=-1) return 12;
+    Brain hidden;
+    auto observerTest=def;
+    observerTest.options=16;
+    observerTest.preference=1;
+    hidden.aware=true;
+    std::mt19937 rolls(10);
+    if (!hidden.update(observerTest,0,front,rolls,false) || hidden.aware || hidden.intent!=1) return 32;
+    hidden.phase=4095;
+    if (!hidden.update(observerTest,0,front,rolls,true) || !hidden.aware || hidden.intent!=16) return 33;
     int yaw=0;
     Action stride{0x10,0,1,4,256,{2048,1024,0,0}};
     auto step=motion(stride,0,512,yaw);

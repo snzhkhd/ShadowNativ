@@ -188,8 +188,10 @@ as the observer zone. Transition tiles (255) retain the last known zone.
 Actors in ordinary zones wait four ticks after a change before activation.
 Actors in zone 255 can also activate within 0x7000 horizontal game units.
 Dormant creatures stay visible in flight for inspection. Walking hides
-them and defers spawning slots 0 through 55 within two world units. This is zone gating, not a
-line-of-sight test. The --check-actors diagnostic bypasses zone gating.
+them and defers spawning slots 0 through 55 within two world units. The --check-actors
+diagnostic bypasses zone gating. In walking mode an approximate line
+from the upper body to the observer checks the collision mesh and solid
+scenery before detection and contact. This is a native approximation.
 
 ## Area scenery
 
