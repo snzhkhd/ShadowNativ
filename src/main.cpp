@@ -199,7 +199,8 @@ int main(int argc, char** argv) try {
             flight.update(GetFrameTime(),walking);
             if (walking) {
                 auto delta = Vector3Subtract(flight.camera.position,old);
-                auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z});
+                auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z},
+                    [&](Vector3 from,Vector3 to) { return !secondary && population.blocksPlayer(from,to); });
                 auto correction = Vector3Subtract(eye,flight.camera.position);
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;
@@ -224,7 +225,7 @@ int main(int argc, char** argv) try {
                     for (int tick=0;tick<captureTick;++tick)
                         population.update(1.f/30,flight.camera.position,*collision,*fallback,zone);
                     population.report();
-                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone);
+                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary);
             }
             BeginDrawing();
             ClearBackground({21,25,31,255});

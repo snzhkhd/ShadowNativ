@@ -66,9 +66,30 @@ inline std::optional<Vector3> land(const Grid& mesh,Vector3 eye) {
     return point;
 }
 
+// Compare feet in world coordinates. Allow escape from overlapping spawns.
+struct Body {
+    Vector3 feet;
+    float radius,height;
+
+    bool blocks(Vector3 from,Vector3 to) const {
+        if (radius<=0 || height<=0 || to.y>=feet.y+height || to.y+eyeHeight<=feet.y) return false;
+        auto squared=[&](Vector3 point) {
+            float x=point.x-feet.x, z=point.z-feet.z;
+            return x*x+z*z;
+        };
+        constexpr float playerRadius=0x300/2048.f;
+        float limit=playerRadius+radius;
+        return squared(to)<limit*limit && squared(to)<squared(from);
+    }
+};
+struct NoBodies {
+    bool operator()(Vector3,Vector3) const { return false; }
+};
+
 // Experimental static geometry controller. Test the two axes separately
 // to let the player slide alongside a wall.
-inline Vector3 walk(const Grid& mesh, const Grid& visual, Vector3 eye, Vector3 delta) {
+template<class Blocked=NoBodies>
+inline Vector3 walk(const Grid& mesh, const Grid& visual, Vector3 eye, Vector3 delta, Blocked blocked={}) {
     int steps = std::max(1,int(std::ceil(Vector3Length(delta)/0.08f)));
     for (int i=0;i<steps;++i) {
         for (auto move : {Vector3{delta.x/steps,0,0},Vector3{0,0,delta.z/steps}}) {
@@ -85,6 +106,7 @@ inline Vector3 walk(const Grid& mesh, const Grid& visual, Vector3 eye, Vector3 d
             next.y = floor.point.y + 0.02f;
             if (mesh.nearest({next,{0,1,0}},eyeHeight+0.07f).hit) continue;
             next.y = floor.point.y + eyeHeight;
+            if (blocked(Vector3Subtract(eye,{0,eyeHeight,0}),floor.point)) continue;
             eye = next;
         }
     }

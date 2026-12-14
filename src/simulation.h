@@ -4,9 +4,14 @@
 #include "navigation.h"
 #include <iostream>
 
+inline navigation::Body creatureBody(Vector3 feet,const behavior::Profile& profile) {
+    if (profile.type==65535) return {feet,0,0};
+    return {feet,profile.radius/2048.f,profile.height/2048.f};
+}
+
 inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const behavior::Profile& profile,
                       Vector3 observer,behavior::Perception sense,std::mt19937& random,
-                      const navigation::Grid& collision,const navigation::Grid& visual) {
+                      const navigation::Grid& collision,const navigation::Grid& visual,bool solidObserver=false) {
     bool changed=brain.update(profile,actor.rawYaw,sense,random);
     if (!sense.update || brain.action<0) return false;
     const auto& action=profile.actions.at(brain.action);
@@ -20,7 +25,12 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
     if (delta.x || delta.z) {
         auto eye=actor.position;
         eye.y+=navigation::eyeHeight;
-        eye=navigation::walk(collision,visual,eye,delta);
+        auto body=creatureBody(actor.position,profile);
+        auto feet=Vector3Subtract(observer,{0,navigation::eyeHeight,0});
+        eye=navigation::walk(collision,visual,eye,delta,[&](Vector3 from,Vector3 to) {
+            // In the moving creature's frame the player travels in reverse.
+            return solidObserver && body.blocks(feet,Vector3Add(feet,Vector3Subtract(from,to)));
+        });
         actor.position={eye.x,eye.y-navigation::eyeHeight,eye.z};
     }
     return changed;

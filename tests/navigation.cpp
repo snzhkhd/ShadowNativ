@@ -17,6 +17,14 @@ int main() {
     if (stop.x<=-2 || stop.x>-1.7f) return 3;
     auto edge = navigation::walk(grid,grid,*landed,{8,0,0});
     if (edge.x>4 || edge.x<3.9f) return 4;
+    navigation::Body body{{0,0,-1},0.25f,1.f};
+    auto occupied=[&](Vector3 a,Vector3 b) { return body.blocks(a,b); };
+    auto stopped=navigation::walk(grid,grid,*landed,{2,0,0},occupied);
+    if (stopped.x>-.625f || stopped.x<-.71f) return 7;
+    auto slide=navigation::walk(grid,grid,stopped,{.1f,0,-1},occupied);
+    if (slide.z> -1.99f) return 8;
+    if (body.blocks({-.1f,0,-1},{-.2f,0,-1})) return 9;
+    if (body.blocks({-1,1,-1},{0,1,-1}) || body.blocks({-1,-1,-1},{0,-1,-1})) return 10;
     std::mt19937 rng(12345);
     std::uniform_real_distribution<float> sample(-6,6);
     for (int i=0;i<10000;++i) {
