@@ -106,9 +106,8 @@ inline std::vector<Passage> passages(int area) {
     return result;
 }
 
-// The rear of the portal is exposed while the door swings open.
-// Shade its untextured lining until the area lighting is reconstructed.
-inline void shadeRecesses(const std::vector<Passage>& doors,const std::vector<Vector3>& mesh,
+// Inter-area openings show black beyond the threshold, including the lining.
+inline void blackOutPortals(const std::vector<Passage>& doors,const std::vector<Vector3>& mesh,
                           std::vector<TileVertex>& corners) {
     for (size_t i=0;i<mesh.size();i+=3) {
         if (corners.at(i).textured) continue;
@@ -118,7 +117,7 @@ inline void shadeRecesses(const std::vector<Passage>& doors,const std::vector<Ve
             float depth=Vector3DotProduct(door.approach,d);
             float side=door.approach.x*d.z-door.approach.z*d.x;
             if (depth<=0 || depth>1 || std::abs(side)>0.55f || d.y<-.05f || d.y>1.55f) continue;
-            for (size_t j=i;j<i+3;++j) corners[j].color=ColorTint(corners[j].color,{32,36,42,255});
+            for (size_t j=i;j<i+3;++j) corners[j].color=BLACK;
             break;
         }
     }

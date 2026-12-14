@@ -194,7 +194,7 @@ int main(int argc, char** argv) try {
         auto indexArea = [&]() {
             population.load(area);
             doors=travel::passages(area);
-            travel::shadeRecesses(doors,visual,corners);
+            travel::blackOutPortals(doors,visual,corners);
             collision.emplace(surface);
             fallback.emplace(visual);
         };
@@ -321,7 +321,7 @@ int main(int argc, char** argv) try {
                 } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary);
             }
             BeginDrawing();
-            ClearBackground({21,25,31,255});
+            ClearBackground(crossing.active() ? BLACK : Color{21,25,31,255});
             BeginMode3D(flight.camera);
             rlSetMatrixModelview(flight.view());
             scene.draw(material,wire);
