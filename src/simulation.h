@@ -27,10 +27,11 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
         eye.y+=navigation::eyeHeight;
         auto body=creatureBody(actor.position,profile);
         auto feet=Vector3Subtract(observer,{0,navigation::eyeHeight,0});
+        constexpr float creatureStepLimit=0.18f;
         eye=navigation::walk(collision,visual,eye,delta,[&](Vector3 from,Vector3 to) {
             // In the moving creature's frame the player travels in reverse.
             return solidObserver && body.blocks(feet,Vector3Add(feet,Vector3Subtract(from,to)));
-        });
+        },creatureStepLimit);
         actor.position={eye.x,eye.y-navigation::eyeHeight,eye.z};
     }
     return changed;

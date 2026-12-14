@@ -46,6 +46,16 @@ int main(int argc, char** argv) try {
         if (std::abs(forward.x-start.x-1)>0.001f || std::abs(forward.y-start.y)>0.001f ||
             blocked.x<=-6.f || blocked.x>=start.x)
             throw std::runtime_error("Entrance passage check failed");
+        for (float stride:{0.02f,0.1f,0.5f}) {
+            auto eye=start;
+            int steps=int(std::round(5.5f/stride));
+            for (int i=0;i<steps;++i) eye=navigation::walk(collision,fallback,eye,{stride,0,0});
+            if (Vector3Distance(eye,{0,start.y-2,start.z})>0.001f)
+                throw std::runtime_error("Tower staircase descent failed");
+            for (int i=0;i<steps;++i) eye=navigation::walk(collision,fallback,eye,{-stride,0,0});
+            if (Vector3Distance(eye,start)>0.001f)
+                throw std::runtime_error("Tower staircase ascent failed");
+        }
         int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;

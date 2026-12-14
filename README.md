@@ -69,9 +69,11 @@ Home in area 0 enters walking mode. F returns to flight. C toggles the
 display between visual tiles and the alternate FDAT slot 5 geometry.
 Walking uses the latter for wall and clearance tests with visual triangles
 as a fallback for missing floor surfaces. The initial eye height is 1600
-game units above the measured floor. The heading faces down the corridor.
-Both are provisional. This controller has no gravity or dynamic collisions.
-The --check-all command tests floor following and a blocked direction at spawn.
+game units above the measured floor. The player starts beyond the entrance
+blocker facing the staircase until the scripted rockfall is implemented.
+Walking supports 512-unit stairs and collisions with active creatures.
+There is no gravity yet. The --check-all command verifies the entrance
+blocker and walks down and back up the stairs at three step sizes.
 
 Before pushing main, run python tools/check_publish.py from this directory.
 It checks the history reachable from HEAD for unexpected paths, binaries
