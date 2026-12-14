@@ -5,6 +5,11 @@
 inline void checkCemetery(Scenery& scenery) {
     int pillars=0,rocks=0;
     if (scenery.motions.size()!=4) throw std::runtime_error("Missing cemetery animations");
+    Camera3D eye{{14,navigation::eyeHeight,17.45f},{14,navigation::eyeHeight,16},{0,1,0},60,CAMERA_PERSPECTIVE};
+    auto grave=scenery.nearby(eye);
+    if (!grave || grave->record!=19 || grave->range!=1200) throw std::runtime_error("Grave interaction failed");
+    eye.position.z=18-1201.f/2048;
+    if (scenery.nearby(eye)) throw std::runtime_error("Grave interaction outside range");
     auto checkGates=[&]() {
         auto mesh=readArea(4,5,nullptr,nullptr,scenery.closedTiles());
         auto world=readArea(4);
@@ -14,7 +19,7 @@ inline void checkCemetery(Scenery& scenery) {
                 Vector3 pos{m.base.x,navigation::eyeHeight,m.base.z+sign*0.95f};
                 auto target=Vector3Add(pos,{0,0,-sign});
                 auto stop=navigation::walk(grid,view,pos,{0,0,-sign*1.9f});
-                bool use=scenery.nearby({pos,target,{0,1,0},60,CAMERA_PERSPECTIVE},grid)==&m;
+                bool use=scenery.nearby({stop,target,{0,1,0},60,CAMERA_PERSPECTIVE})==&m;
                 if (grid.occludes(pos,Vector3Add(pos,{0,0,-sign*1.9f}))!=m.closed())
                     throw std::runtime_error("Door visibility mismatch");
                 bool crossed=(stop.z-m.base.z)*sign<0;

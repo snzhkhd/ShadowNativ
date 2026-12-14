@@ -262,9 +262,9 @@ int main(int argc, char** argv) try {
             walking=true;
         }
         if (area==4 && command=="--grave-use") {
-            flight.place({14,navigation::eyeHeight,16.6f},PI);
+            flight.place({14,navigation::eyeHeight,17.45f},PI);
             walking=true;
-            auto* grave=props->nearby(flight.camera,*collision);
+            auto* grave=props->nearby(flight.camera);
             if (!grave || grave->kind!=28) throw std::runtime_error("Grave is not accessible");
             grave->playing=true;
             for (int tick=0;tick<80;++tick) props->update(1.f/30,flight.camera.position);
@@ -289,7 +289,7 @@ int main(int argc, char** argv) try {
             if (walking && !secondary && !step && !crossing.active() && (IsKeyPressed(KEY_E) || (doorCapture && frame==0))) {
                 if (auto door=travel::nearby(doors,flight.camera.position,flight.camera.target))
                     crossing.start(*door);
-                else if (auto* object=props->nearby(flight.camera,*collision))
+                else if (auto* object=props->nearby(flight.camera))
                     object->playing=true;
             }
             auto destination=crossing.advance(doorCapture ? 1.f/30 : GetFrameTime());
@@ -397,7 +397,7 @@ int main(int argc, char** argv) try {
             const char* prompt=nullptr;
             if (!crossing.active() && walking && !secondary) {
                 if (travel::nearby(doors,flight.camera.position,flight.camera.target)) prompt="[E]  Enter";
-                else if (props->nearby(flight.camera,*collision)) prompt="[E]  Use";
+                else if (props->nearby(flight.camera)) prompt="[E]  Use";
             }
             if (prompt) {
                 int x=GetScreenWidth()/2,y=GetScreenHeight()-90;

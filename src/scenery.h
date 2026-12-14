@@ -1,5 +1,6 @@
 #pragma once
 #include "events.h"
+#include "behavior.h"
 #include "navigation.h"
 #include "morph.h"
 #include <map>
@@ -24,6 +25,22 @@ struct Scenery {
         Matrix transform;
         int phase=0;
         int tile=-1,alternate=-1;
+        int range=0,height=0;
+        bool directional=false;
+        // 80055374 passes the player's feet to 8004F718. The angle
+        // restriction only applies to definitions carrying bit 3.
+        bool inRange(Camera3D camera) const {
+            auto delta=Vector3Subtract(base,camera.position);
+            auto units=[](float v){return int(std::round(v*2048));};
+            int x=units(delta.x),z=units(delta.z),dy=units(delta.y)+1600;
+            if (std::abs(x)>0x2800 || std::abs(z)>0x2800 ||
+                dy>1600 || dy<-(height+0x300)) return false;
+            if (behavior::horizontalDistance(x*x+z*z)>=range) return false;
+            if (!directional) return true;
+            auto front=Vector3Subtract(camera.target,camera.position);
+            front.y=delta.y=0;
+            return Vector3DotProduct(Vector3Normalize(front),Vector3Normalize(delta))>=std::cos(400*PI/2048);
+        }
         bool closed() const { return tile>=0 && phase<0xc00; }
         bool playing=false;
         bool usable() const { return (mode==0xfc || mode==0xff) && !playing && !phase; }
@@ -50,23 +67,15 @@ struct Scenery {
         return swaps;
     }
 
-    Motion* nearby(Camera3D camera,const navigation::Grid& walls) {
-        auto forward=Vector3Normalize(Vector3Subtract(camera.target,camera.position));
-        Motion* best=nullptr;
-        float range=1.6f;
-        for (auto& motion:motions) {
-            if (!motion.usable()) continue;
-            auto delta=Vector3Subtract(motion.base,camera.position);
-            delta.y+=0.5f;
-            float distance=Vector3Length(delta);
-            if (distance>=range) continue;
-            auto dir=Vector3Normalize(delta);
-            if (Vector3DotProduct(dir,forward)<0.6f ||
-                walls.nearest({camera.position,dir},std::max(0.f,distance-(motion.kind==16 ? 0.65f : 0.1f))).hit) continue;
-            range=distance;
-            best=&motion;
-        }
-        return best;
+    Motion* nearby(Camera3D camera) {
+        for (auto& motion:motions)
+            if (motion.usable() && motion.inRange(camera)) return &motion;
+        return nullptr;
+    }
+
+    int phaseOf(int record) const {
+        for (auto& motion:motions) if (motion.record==record) return motion.phase;
+        return 0;
     }
 
     bool update(float dt,Vector3 eye) {
@@ -138,6 +147,9 @@ struct Scenery {
                 animation.pose({0,float(phase)},mesh,positions);
                 if (def[0]==50 && r[16] && (r[17]==0xfc || r[17]==0xff || r[17]==0xfe)) {
                     auto& m=motions.emplace_back(Motion{kind,r[17],r[16],record,vertices.size(),base,transform,phase});
+                    m.range=def[6]+256*def[7];
+                    m.height=((def[8]+256*def[9])*scale)>>7;
+                    m.directional=(def[3]&8)!=0;
                     // Verified paired collision meshes for passage doors and grave covers.
                     if ((kind==16 || kind==28) && r[22]==1 && half(18)==half(14) &&
                         unsigned(half(18))<512 && unsigned(half(20))<512) {
