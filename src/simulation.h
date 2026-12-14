@@ -8,7 +8,7 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
                       Vector3 observer,behavior::Perception sense,std::mt19937& random,
                       const navigation::Grid& collision,const navigation::Grid& visual) {
     bool changed=brain.update(profile,actor.rawYaw,sense,random);
-    if (brain.action<0) return false;
+    if (!sense.update || brain.action<0) return false;
     const auto& action=profile.actions.at(brain.action);
     auto contact=behavior::contact(action,brain.phase,sense,profile,observer.y,actor.position.y);
     if (contact!=behavior::Contact::None) {
@@ -28,7 +28,7 @@ inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const beha
 
 // Exercise every record independently, including low-probability encounters.
 inline int checkActors() {
-    int contacts=0,active=0,noticed=0,moved=0,turned=0,objects=0,disabled=0;
+    int transitions=0,contacts=0,active=0,noticed=0,moved=0,turned=0,objects=0,disabled=0;
     for (int area=0;area<48;++area) {
         if (!std::filesystem::exists(areaBlock(area,1))) continue;
         auto profiles=behavior::readProfiles(area);
@@ -45,7 +45,8 @@ inline int checkActors() {
             for (unsigned tick=0;tick<300;++tick) {
                 Vector3 observer=Vector3Add(initial,tick<150 ? Vector3{0.5f,0.5f,0.5f} : Vector3{-2,0.5f,-1});
                 auto sense=behavior::evaluate(actor.position,observer,actor.rawYaw,tick,0);
-                stepActor(actor,brain,profile,observer,sense,random,collision,visual);
+                if (stepActor(actor,brain,profile,observer,sense,random,collision,visual)
+                    && brain.stride>=0 && brain.action!=brain.stride) ++transitions;
                 if (!std::isfinite(Vector3Length(actor.position))) throw std::runtime_error("Invalid actor position");
                 alert |= brain.aware;
                 walking |= Vector3Distance(initial,actor.position)>0.001f;
@@ -64,6 +65,6 @@ inline int checkActors() {
         }
     }
     std::cout << active << " creature candidates, " << noticed << " alerted, " << moved << " moved, "
-              << turned << " turned, " << objects << " objects, " << disabled << " disabled, " << contacts << " contacts\n";
+              << turned << " turned, " << objects << " objects, " << disabled << " disabled, " << transitions << " stride entries, " << contacts << " contacts\n";
     return (noticed && moved && turned && objects) ? 0 : 1;
 }

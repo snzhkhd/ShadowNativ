@@ -66,5 +66,19 @@ int main() {
     if (!history.active(255,0x6fff,false) || history.active(255,0x7000,false)) return 23;
     history.observe(1);
     if (history.active(2,0,true) || history.active(1,0,false)) return 24;
+    for (int code:{0x11,0x14}) {
+        Profile sequence;
+        sequence.actions.resize(4);
+        auto& move=sequence.actions[1];
+        move.code=code;
+        move.entry=2;
+        move.exit=3;
+        Brain state;
+        if (state.transition(sequence,1)!=2 || state.transition(sequence,1)!=1) return 25;
+        if (state.transition(sequence,0)!=3 || state.transition(sequence,0)!=0) return 26;
+        move.entry=255;
+        move.exit=24;
+        if (state.transition(sequence,1)!=1 || state.transition(sequence,0)!=0) return 27;
+    }
     std::cout << "Creature perception and activation tests passed\n";
 }

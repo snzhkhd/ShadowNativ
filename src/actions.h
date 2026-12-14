@@ -14,6 +14,7 @@ struct Action {
     Window forward{},backward{};
     std::array<int,3> contacts{65535,65535,65535};
     int reach=0,arc=0;
+    int entry=255,exit=255;
 };
 
 struct Profile {
@@ -52,6 +53,11 @@ inline std::array<Profile,16> readProfiles(int area) {
             if (action.code<=1 || (action.code>=0x10 && action.code<=0x16)) {
                 int count=action.code<=1 ? 1 : action.code>=0x13 && action.code<=0x15 ? 6 : 4;
                 for (int n=0;n<count;++n) action.params[n]=int16_t(half(q+16+2*n));
+            }
+            if (action.code==0x11 || action.code==0x14) {
+                size_t links=q+(action.code==0x11 ? 24 : 28);
+                action.entry=data.at(links);
+                action.exit=data.at(links+1);
             }
             if (action.code==0x20) {
                 action.reach=half(q+16);
@@ -189,6 +195,27 @@ struct Brain {
     unsigned intent=1;
     int action=-1,phase=0,targetYaw=0;
 
+    // 801ECCF8..801ECE34 keeps the stride packet in actor +0xAC.
+    // Leaving a stride can consume this decision with an exit packet.
+    int stride=-1;
+    int transition(const Profile& def,int next) {
+        auto valid=[&](int index) { return size_t(index)<def.actions.size(); };
+        if (stride==next) return next;
+        if (stride>=0) {
+            int stop=def.actions.at(stride).exit;
+            stride=-1;
+            if (valid(stop)) next=stop;
+        }
+        if (valid(next)) {
+            const auto& packet=def.actions[next];
+            if (packet.code==0x11 || packet.code==0x14) {
+                stride=next;
+                if (valid(packet.entry)) return packet.entry;
+            }
+        }
+        return next;
+    }
+
     // Normal action completion in the area overlay at 801ED940.
     bool update(const Profile& def,int yaw,Perception p,std::mt19937& random) {
         perception=p;
@@ -210,7 +237,7 @@ struct Brain {
         intent=decide(def,decision,aware,bold,roll(),reach);
         last=Contact::None;
         targetYaw=intent==1 ? yaw : (p.bearing+(intent==8 ? 2048 : 0))&4095;
-        action=choose(def,intent,roll());
+        action=transition(def,choose(def,intent,roll()));
         if (action<0) return false;
         phase=def.actions[action].speed<0 ? 4096 : 0;
         return true;
