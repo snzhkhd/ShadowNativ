@@ -56,5 +56,15 @@ int main() {
     if (contact(attack,1024,back,def,0.5f,0)!=Contact::OffAxis) return 18;
     if (contact(attack,1024,front,def,2,0)!=Contact::OutOfReach) return 19;
     if (contact(attack,1024,evaluate(origin,{0,0,-1},0,0,0),def,0.5f,0)!=Contact::OutOfReach) return 20;
+    ZoneHistory history;
+    history.observe(2);
+    for (int i=0;i<4;++i) {
+        if (history.active(2,0,false)) return 21;
+        history.observe(255);
+    }
+    if (!history.active(2,0,false) || history.active(3,0,false)) return 22;
+    if (!history.active(255,0x6fff,false) || history.active(255,0x7000,false)) return 23;
+    history.observe(1);
+    if (history.active(2,0,true) || history.active(1,0,false)) return 24;
     std::cout << "Creature perception and activation tests passed\n";
 }

@@ -27,11 +27,14 @@ class Population {
         Model* model;
         MorphPlayer::Cursor cursor{};
         behavior::Brain brain{};
+        CreaturePlacement initial=spawn;
+        bool active=false;
     };
     std::map<std::filesystem::path,Model> models;
     std::vector<Actor> actors;
     std::array<behavior::Profile,16> profiles;
     unsigned tick=0;
+    behavior::ZoneHistory zone;
     std::mt19937 random;
     int selected=-1;
     float accumulator=0;
@@ -47,6 +50,7 @@ public:
 
     void load(int area) {
         tick=0;
+        zone={};
         profiles=behavior::readProfiles(area);
         random.seed(0x53540000u+area);
         actors.clear();
@@ -67,17 +71,28 @@ public:
         }
     }
 
-    void update(float seconds, Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual) {
+    void update(float seconds, Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual,int floorZone) {
         if (paused) return;
         accumulator+=std::clamp(seconds,0.f,0.1f)*30.f;
         while (accumulator>=1.f) {
             accumulator-=1.f;
+            zone.observe(floorZone);
             unsigned ordinal=0;
             for (auto& actor:actors) {
                 auto& a=actor.spawn;
                 auto& animation=actor.model->animation;
                 const auto& profile=profiles.at(a.kind);
-                if (stepActor(a,actor.brain,profile,observer,tick,ordinal++,random,collision,visual)) {
+                auto sense=behavior::evaluate(a.position,observer,a.rawYaw,tick,ordinal);
+                bool active=zone.active(a.zone,sense.horizontal,actor.active);
+                if (!active && actor.active) {
+                    a=actor.initial;
+                    actor.brain={};
+                    actor.cursor={};
+                }
+                actor.active=active;
+                if (!active) continue;
+                ++ordinal;
+                if (stepActor(a,actor.brain,profile,observer,sense,random,collision,visual)) {
                     int clip=profile.actions[actor.brain.action].clip;
                     if (size_t(clip)<animation.count()) actor.cursor={size_t(clip)};
                 }
@@ -127,10 +142,18 @@ public:
         }
     }
 
+    void report() const {
+        if (selected<0) return;
+        const auto& a=actors[selected];
+        std::cout << "Record " << a.spawn.id << ", zone " << a.spawn.zone << "/" << zone.current
+                  << ", active " << a.active << ", alert " << a.brain.aware
+                  << ", action index " << a.brain.action << ", contacts " << a.brain.hits << "\n";
+    }
+
     void hud() const {
         DrawText(TextFormat("B: actors %d   N: inspect   Space: %s",int(actors.size()),
             paused?"resume":"pause"),20,74,16,SKYBLUE);
-        for (const auto& actor:actors) if (actor.brain.feedback>0 && visible) {
+        for (const auto& actor:actors) if (actor.active && actor.brain.feedback>0 && visible) {
             DrawText("CONTACT",GetScreenWidth()/2-50,GetScreenHeight()-80,20,ORANGE);
             break;
         }
@@ -141,7 +164,7 @@ public:
                 DrawText(TextFormat("%s   Action %02X   Angle %d   Range %.2f   Contacts %d",
                     brain.aware?"Alert":"Idle",profiles[a.kind].actions[brain.action].code,
                     brain.perception.angleError,brain.perception.horizontal/2048.f,int(brain.hits)),20,122,16,GOLD);
-            DrawText(TextFormat("Record %d   Tile %d   Model %d",a.id,a.tile,a.slot),20,98,16,LIGHTGRAY);
+            DrawText(TextFormat("Record %d   Tile %d   Model %d   Zone %d/%d   %s",a.id,a.tile,a.slot,a.zone,zone.current,actors[selected].active?"active":"dormant"),20,98,16,LIGHTGRAY);
         }
     }
 };

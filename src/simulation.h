@@ -5,9 +5,8 @@
 #include <iostream>
 
 inline bool stepActor(CreaturePlacement& actor,behavior::Brain& brain,const behavior::Profile& profile,
-                      Vector3 observer,unsigned tick,unsigned ordinal,std::mt19937& random,
+                      Vector3 observer,behavior::Perception sense,std::mt19937& random,
                       const navigation::Grid& collision,const navigation::Grid& visual) {
-    auto sense=behavior::evaluate(actor.position,observer,actor.rawYaw,tick,ordinal);
     bool changed=brain.update(profile,actor.rawYaw,sense,random);
     if (brain.action<0) return false;
     const auto& action=profile.actions.at(brain.action);
@@ -45,7 +44,8 @@ inline int checkActors() {
             bool alert=false,walking=false,turning=false;
             for (unsigned tick=0;tick<300;++tick) {
                 Vector3 observer=Vector3Add(initial,tick<150 ? Vector3{0.5f,0.5f,0.5f} : Vector3{-2,0.5f,-1});
-                stepActor(actor,brain,profile,observer,tick,0,random,collision,visual);
+                auto sense=behavior::evaluate(actor.position,observer,actor.rawYaw,tick,0);
+                stepActor(actor,brain,profile,observer,sense,random,collision,visual);
                 if (!std::isfinite(Vector3Length(actor.position))) throw std::runtime_error("Invalid actor position");
                 alert |= brain.aware;
                 walking |= Vector3Distance(initial,actor.position)>0.001f;

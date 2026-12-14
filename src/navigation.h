@@ -37,7 +37,7 @@ public:
     }
     Grid(std::vector<Vector3>&&) = delete;
 
-    RayCollision nearest(Ray ray, float limit) const {
+    RayCollision nearest(Ray ray, float limit, size_t* triangle=nullptr) const {
         RayCollision best{};
         best.distance = limit;
         auto end = Vector3Add(ray.position,Vector3Scale(ray.direction,limit));
@@ -46,7 +46,10 @@ public:
             if (found==cells.end()) return;
             for (size_t i:found->second) {
                 auto hit = GetRayCollisionTriangle(ray,mesh[i],mesh[i+1],mesh[i+2]);
-                if (hit.hit && hit.distance<best.distance) best=hit;
+                if (hit.hit && hit.distance<best.distance) {
+                    best=hit;
+                    if (triangle) *triangle=i/3;
+                }
             }
         });
         return best;

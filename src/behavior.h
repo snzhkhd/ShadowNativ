@@ -70,4 +70,20 @@ inline bool allowed(int actorZone, int playerZone, int horizontal) {
            (actorZone==255 && horizontal<0x7000);
 }
 
+// sub_8004E324 retains the last zone on transition tiles (0xff).
+// sub_8004B2DC waits for four matching previous ticks before admission.
+struct ZoneHistory {
+    int current=255;
+    unsigned age=0;
+    void observe(int zone) {
+        if (zone!=255 && zone!=current) { current=zone; age=0; }
+        else if (age<4) ++age;
+    }
+    bool active(int zone,int horizontal,bool previous) const {
+        if (previous) return allowed(zone,current,horizontal);
+        if (zone==255 && horizontal<0x7000) return true;
+        return current!=255 && zone==current && age>=4;
+    }
+};
+
 } // namespace behavior

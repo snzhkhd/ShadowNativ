@@ -121,7 +121,8 @@ int main(int argc, char** argv) try {
         flight.frame(player.bounds(scene.bounds,corners),!model);
         bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
-        auto surface = model ? std::vector<Vector3>{} : readArea(area,5);
+        std::vector<unsigned char> zones;
+        auto surface = model ? std::vector<Vector3>{} : readArea(area,5,nullptr,&zones);
         std::optional<navigation::Grid> collision, fallback;
         Population population;
         auto indexArea = [&]() {
@@ -144,7 +145,7 @@ int main(int argc, char** argv) try {
             }
             if (!model && step) {
                 do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
-                surface = readArea(area,5);
+                surface = readArea(area,5,nullptr,&zones);
                 visual = readArea(area,4,&corners);
                 indexArea();
                 vertices = secondary ? surface : visual;
@@ -209,10 +210,15 @@ int main(int argc, char** argv) try {
                 scene.updatePositions(vertices);
             }
             if (!model) {
+                size_t triangle=0;
+                Ray down{flight.camera.position,{0,-1,0}};
+                auto hit=collision->nearest(down,4.f,&triangle);
+                int zone=hit.hit ? zones.at(triangle) : 255;
                 if (capture) {
                     for (int tick=0;tick<captureTick;++tick)
-                        population.update(1.f/30,flight.camera.position,*collision,*fallback);
-                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback);
+                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone);
+                    population.report();
+                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone);
             }
             BeginDrawing();
             ClearBackground({21,25,31,255});

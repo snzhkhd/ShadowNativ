@@ -163,3 +163,10 @@ For action 0x20 the viewer reads advance and retreat windows and up to
 three contact marks. CONTACT means the observer passed the original
 distance, height and angle checks on a marked tick. It does not deduct HP.
 Unmarked attacks and projectile actions require separate handlers.
+
+The viewer uses the FDAT zone of the collision triangle below the camera
+as the observer zone. Transition tiles (255) retain the last known zone.
+Actors in ordinary zones wait four ticks after a change before activation.
+Actors in zone 255 can also activate within 0x7000 horizontal game units.
+Dormant actors stay visible for inspection. This is zone gating, not a
+line-of-sight test. The --check-actors diagnostic bypasses zone gating.
