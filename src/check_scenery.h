@@ -73,6 +73,21 @@ inline void checkCemetery(Scenery& scenery) {
         auto mesh=readArea(4,5,nullptr,nullptr,state.closedTiles());
         navigation::Grid grid(mesh);
         auto hit=grid.nearest({{14,1,18},{0,-1,0}},4);
+        auto world=readArea(4);
+        navigation::Grid view(world);
+        navigation::ShaftDrop shaft;
+        Vector3 pos{18,navigation::eyeHeight,15};
+        for (int i=0;i<20 && !shaft.falling;++i)
+            pos=navigation::walk(grid,view,pos,{0,0,.05f},navigation::NoBodies{},navigation::stepHeight,&shaft);
+        bool open=state.phaseOf(12)>=0xc00;
+        if (shaft.falling!=open) throw std::runtime_error("Grave shaft entry mismatch");
+        for (int i=0;i<60;++i) pos.y=shaft.step(pos.y);
+        if (open && (shaft.falling || std::abs(pos.y-navigation::eyeHeight+4)>.001f))
+            throw std::runtime_error("Grave shaft landing mismatch");
+        if (open) {
+            auto exit=navigation::walk(grid,view,pos,{0,0,1.5f});
+            if (exit.z-pos.z<1.f) throw std::runtime_error("Stuck under grave");
+        }
         return hit.distance;
     };
     auto closedDepth=graveFloor(scenery);

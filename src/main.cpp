@@ -226,7 +226,9 @@ int main(int argc, char** argv) try {
             props->collisionChanged=false;
         };
         float simulationTicks=0;
+        navigation::ShaftDrop shaft;
         auto indexArea = [&]() {
+            shaft={};
             simulationTicks=0;
             population.load(area);
             auto& scenery=props.emplace(area,objectMemory.at(area));
@@ -348,10 +350,14 @@ int main(int argc, char** argv) try {
             if (IsKeyPressed(KEY_TAB)) wire = !wire;
             auto old = flight.camera.position;
             if (!crossing.active()) flight.update(GetFrameTime(),walking);
+            if (!walking || secondary) shaft={};
             if (walking) {
+                bool atShaft=area==4 && !secondary && props->phaseOf(12)>=0xc00 &&
+                    std::abs(old.x-18)<.75f && std::abs(old.z-16)<.75f;
                 auto delta = Vector3Subtract(flight.camera.position,old);
                 auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z},
-                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || props->obstacles.blocks(from,to) || population.blocksPlayer(from,to)); });
+                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || props->obstacles.blocks(from,to) || population.blocksPlayer(from,to)); },
+                    navigation::stepHeight, atShaft ? &shaft : nullptr);
                 auto correction = Vector3Subtract(eye,flight.camera.position);
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;
@@ -375,6 +381,12 @@ int main(int argc, char** argv) try {
                 if (capture) steps=doorCapture ? 1 : command=="--grave-use" || !walking ? captureTick : 5;
                 bool dirty=false;
                 for (int i=0;i<steps;++i) {
+                    if (shaft.falling) {
+                        auto& camera=flight.camera;
+                        float y=shaft.step(camera.position.y);
+                        camera.target.y+=y-camera.position.y;
+                        camera.position.y=y;
+                    }
                     dirty|=props->update(1.f/30,flight.camera.position);
                     if (props->collisionChanged) {
                         rebuildCollision();

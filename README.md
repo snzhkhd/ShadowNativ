@@ -205,6 +205,8 @@ remain open across area changes during the current session. Player and creature 
 with vertical bounds from the model. Zero-radius objects have no cylinder. Interior doors and grave covers in
 area 4 swap their paired FDAT collision tiles at phase 0xC00. This timing
 is provisional. The floor and both approaches to each door are checked
-by --check-all.
+by --check-all. Walk onto the opening of grave 12 to drop to the lower
+corridor. The landing uses the collision mesh. Acceleration is provisional
+and horizontal movement is suspended during the descent.
 For short definition sections the area 0 table is used as a fallback. Use 4 --scenery-capture
 for the pillars and 4 --graves-capture for the graveyard.

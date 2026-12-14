@@ -118,11 +118,36 @@ struct NoBodies {
     bool operator()(Vector3,Vector3) const { return false; }
 };
 
+struct ShaftDrop {
+    bool falling=false;
+    float landing=0,speed=0;
+
+    bool begin(const Grid& mesh,Vector3 eye) {
+        auto floor=mesh.nearest({eye,{0,-1,0}},6.f);
+        if (!floor.hit || std::abs(floor.normal.y)<.65f || floor.distance<eyeHeight+2) return false;
+        auto bottom=Vector3Add(floor.point,{0,.02f,0});
+        if (mesh.nearest({bottom,{0,1,0}},eyeHeight+.07f).hit) return false;
+        landing=floor.point.y+eyeHeight;
+        speed=0;
+        falling=true;
+        return true;
+    }
+
+    float step(float y) {
+        if (!falling) return y;
+        speed+=9.81f/30;
+        y=std::max(landing,y-speed/30);
+        falling=y>landing;
+        return y;
+    }
+};
+
 // Experimental static geometry controller. Test the two axes separately
 // to let the player slide alongside a wall.
 template<class Blocked=NoBodies>
 inline Vector3 walk(const Grid& mesh, const Grid& visual, Vector3 eye, Vector3 delta, Blocked blocked={},
-                    float stepLimit=stepHeight) {
+                    float stepLimit=stepHeight,ShaftDrop* shaft=nullptr) {
+    if (shaft && (shaft->falling || shaft->begin(mesh,eye))) return eye;
     int steps = std::max(1,int(std::ceil(Vector3Length(delta)/0.08f)));
     for (int i=0;i<steps;++i) {
         for (auto move : {Vector3{delta.x/steps,0,0},Vector3{0,0,delta.z/steps}}) {
@@ -134,6 +159,12 @@ inline Vector3 walk(const Grid& mesh, const Grid& visual, Vector3 eye, Vector3 d
             auto next = Vector3Add(eye,move);
             next.y += stepLimit-eyeHeight;
             auto floor = mesh.nearest({next,{0,-1,0}},2*stepLimit);
+            if (!floor.hit && shaft) {
+                auto candidate=Vector3Add(eye,move);
+                Vector3 down{0,eyeHeight,0};
+                if (!blocked(Vector3Subtract(eye,down),Vector3Subtract(candidate,down)) &&
+                    shaft->begin(mesh,candidate)) return candidate;
+            }
             if (!floor.hit) floor = visual.nearest({next,{0,-1,0}},2*stepLimit);
             if (!floor.hit || std::abs(floor.normal.y)<0.65f) continue;
             next.y = floor.point.y + 0.02f;
