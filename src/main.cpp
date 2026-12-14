@@ -35,6 +35,22 @@ int main(int argc, char** argv) try {
             props+=scenery.count;
             if (i==4) {
                 int pillars=0,rocks=0;
+                if (scenery.motions.size()!=4) throw std::runtime_error("Missing cemetery animations");
+                auto original=scenery.vertices;
+                for (auto& motion:scenery.motions) motion.playing=true;
+                for (int tick=0;tick<80;++tick) scenery.update(1.f/30,{15,1,18});
+                for (auto& motion:scenery.motions) {
+                    auto end=motion.first+scenery.models.at(motion.kind).mesh.size();
+                    float change=0;
+                    for (size_t j=motion.first;j<end;++j)
+                        change=std::max(change,Vector3Distance(original[j],scenery.vertices[j]));
+                    if (change<0.01f) throw std::runtime_error("Stationary event model");
+                    if (motion.mode==0xfc && (motion.phase!=4095 || motion.usable()))
+                        throw std::runtime_error("Grave did not latch");
+                }
+                for (int tick=0;tick<150;++tick) scenery.update(1.f/30,{0,1,0});
+                for (auto& motion:scenery.motions)
+                    if (motion.usable()!=(motion.mode==0xff)) throw std::runtime_error("Invalid object reset");
                 for (auto& body:scenery.obstacles.bodies) {
                     pillars+=body.radius==0.125f;
                     rocks+=body.radius==0.25f;
@@ -192,7 +208,7 @@ int main(int argc, char** argv) try {
     MorphPlayer player;
     if (model) player.load(modelFile);
     const bool doorCapture=command=="--door-capture" || command=="--opening-capture";
-    const bool capture = doorCapture || command=="--graves-capture" || command=="--scenery-capture" || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
+    const bool capture = doorCapture || command=="--grave-use" || command=="--graves-capture" || command=="--scenery-capture" || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
     const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
         capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
@@ -225,12 +241,11 @@ int main(int argc, char** argv) try {
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5,nullptr,&zones);
         std::optional<navigation::Grid> collision, fallback;
         Population population;
-        navigation::Obstacles obstacles;
+        std::optional<Scenery> props;
         std::vector<travel::Passage> doors;
         auto indexArea = [&]() {
             population.load(area);
-            Scenery scenery(area);
-            obstacles=std::move(scenery.obstacles);
+            auto& scenery=props.emplace(area);
             objects.reset();
             if (!scenery.vertices.empty())
                 objects.emplace().upload(scenery.vertices,area,scenery.corners,{},true);
@@ -265,6 +280,15 @@ int main(int argc, char** argv) try {
             flight.place({14.f,navigation::eyeHeight,14},PI-0.27f);
             walking=true;
         }
+        if (area==4 && command=="--grave-use") {
+            flight.place({14,navigation::eyeHeight,16.6f},PI);
+            walking=true;
+            auto* grave=props->nearby(flight.camera,*collision);
+            if (!grave || grave->kind!=28) throw std::runtime_error("Grave is not accessible");
+            grave->playing=true;
+            for (int tick=0;tick<80;++tick) props->update(1.f/30,flight.camera.position);
+            objects->updatePositions(props->vertices);
+        }
         bool debug=!walking;
         travel::Crossing crossing;
         int frame=0;
@@ -284,6 +308,8 @@ int main(int argc, char** argv) try {
             if (walking && !secondary && !step && !crossing.active() && (IsKeyPressed(KEY_E) || (doorCapture && frame==0))) {
                 if (auto door=travel::nearby(doors,flight.camera.position,flight.camera.target))
                     crossing.start(*door);
+                else if (auto* object=props->nearby(flight.camera,*collision))
+                    object->playing=true;
             }
             auto destination=crossing.advance(doorCapture ? 1.f/30 : GetFrameTime());
             if (!model && (step || destination)) {
@@ -342,7 +368,7 @@ int main(int argc, char** argv) try {
             if (walking) {
                 auto delta = Vector3Subtract(flight.camera.position,old);
                 auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z},
-                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || obstacles.blocks(from,to) || population.blocksPlayer(from,to)); });
+                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || props->obstacles.blocks(from,to) || population.blocksPlayer(from,to)); });
                 auto correction = Vector3Subtract(eye,flight.camera.position);
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;
@@ -359,15 +385,17 @@ int main(int argc, char** argv) try {
                 scene.updatePositions(vertices);
             }
             if (!model) {
+                if (objects && !population.paused && props->update(GetFrameTime(),flight.camera.position))
+                    objects->updatePositions(props->vertices);
                 size_t triangle=0;
                 Ray down{flight.camera.position,{0,-1,0}};
                 auto hit=collision->nearest(down,4.f,&triangle);
                 int zone=hit.hit ? zones.at(triangle) : 255;
                 if (capture) {
                     for (int tick=0;tick<captureTick;++tick)
-                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone,false,obstacles);
+                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone,false,props->obstacles);
                     population.report();
-                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary,obstacles);
+                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary,props->obstacles);
             }
             BeginDrawing();
             ClearBackground(crossing.active() ? BLACK : Color{21,25,31,255});
@@ -377,10 +405,15 @@ int main(int argc, char** argv) try {
             if (objects && !secondary) objects->draw(sceneryMaterial,wire,MatrixIdentity(),textures);
             if (!model && !secondary) population.draw(material,wire,textures,crossing);
             EndMode3D();
-            if (!crossing.active() && walking && !secondary && travel::nearby(doors,flight.camera.position,flight.camera.target)) {
+            const char* prompt=nullptr;
+            if (!crossing.active() && walking && !secondary) {
+                if (travel::nearby(doors,flight.camera.position,flight.camera.target)) prompt="[E]  Enter";
+                else if (props->nearby(flight.camera,*collision)) prompt="[E]  Use";
+            }
+            if (prompt) {
                 int x=GetScreenWidth()/2,y=GetScreenHeight()-90;
                 DrawRectangle(x-80,y-7,160,36,Fade(BLACK,0.75f));
-                DrawText("[E]  Enter",x-MeasureText("[E]  Enter",20)/2,y,20,RAYWHITE);
+                DrawText(prompt,x-MeasureText(prompt,20)/2,y,20,RAYWHITE);
             }
             if (debug) {
                 if (!model) population.hud();

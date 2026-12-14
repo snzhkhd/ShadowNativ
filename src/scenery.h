@@ -5,36 +5,100 @@
 #include <map>
 
 // FDAT section four references shared scenery from MO.T in groups of three.
-// Build one static batch per area. Keep these out of the walkable floor mesh.
+// Build one batch per area. Keep these out of the walkable floor mesh.
 struct Scenery {
     std::vector<Vector3> vertices;
     std::vector<TileVertex> corners;
     navigation::Obstacles obstacles;
     int count=0;
 
+    struct Model {
+        std::vector<TileVertex> mesh;
+        MorphPlayer animation;
+    };
+    struct Motion {
+        int kind,mode,speed;
+        size_t first;
+        Vector3 base;
+        Matrix transform;
+        int phase=0;
+        bool playing=false;
+        bool usable() const { return (mode==0xfc || mode==0xff) && !playing && !phase; }
+        // sub_80050768, states 1..4. FC latches, FF returns after leaving.
+        bool tick(float distance) {
+            int before=phase;
+            if (mode==0xfe) phase=(phase+4*speed)&4095;
+            else if (playing) {
+                phase=std::min(4095,phase+4*speed);
+                if (phase==4095) playing=false;
+            } else if (mode==0xff && phase && (phase<4095 || distance>=4.f))
+                phase=phase<=4*speed ? 0 : phase-speed;
+            return phase!=before;
+        }
+    };
+    std::map<int,Model> models;
+    std::vector<Motion> motions;
+    float ticks=0;
+
+    Motion* nearby(Camera3D camera,const navigation::Grid& walls) {
+        auto forward=Vector3Normalize(Vector3Subtract(camera.target,camera.position));
+        Motion* best=nullptr;
+        float range=1.6f;
+        for (auto& motion:motions) {
+            if (!motion.usable()) continue;
+            auto delta=Vector3Subtract(motion.base,camera.position);
+            delta.y+=0.5f;
+            float distance=Vector3Length(delta);
+            if (distance>=range) continue;
+            auto dir=Vector3Normalize(delta);
+            if (Vector3DotProduct(dir,forward)<0.6f ||
+                walls.nearest({camera.position,dir},distance-0.1f).hit) continue;
+            range=distance;
+            best=&motion;
+        }
+        return best;
+    }
+
+    bool update(float dt,Vector3 eye) {
+        ticks+=30*std::clamp(dt,0.f,0.1f);
+        int steps=int(ticks);
+        ticks-=steps;
+        bool dirty=false;
+        std::vector<Vector3> pose;
+        for (auto& motion:motions) {
+            int before=motion.phase;
+            auto d=Vector3Subtract(eye,motion.base);
+            float distance=std::hypot(d.x,d.z);
+            for (int i=0;i<steps;++i) motion.tick(distance);
+            if (before==motion.phase) continue;
+            const auto& model=models.at(motion.kind);
+            model.animation.pose({0,float(motion.phase)},model.mesh,pose);
+            for (size_t j=0;j<pose.size();++j)
+                vertices[motion.first+j]=Vector3Add(motion.base,Vector3Transform(pose[j],motion.transform));
+            dirty=true;
+        }
+        return dirty;
+    }
+
     explicit Scenery(int area) {
         auto defs=objectDefinitions(area);
-        std::map<int,std::vector<TileVertex>> models;
+        std::vector<Vector3> positions;
         for (auto& r:readEvents(area)) {
             auto half=[&](int p) { return int16_t(r[p]+256*r[p+1]); };
             int kind=half(4);
             // 218..222 are flat labels. Higher IDs include entrances and triggers.
             if (kind<0 || kind>=218) continue;
             auto [it,created]=models.try_emplace(kind);
-            auto& mesh=it->second;
+            auto& mesh=it->second.mesh;
+            auto& animation=it->second.animation;
             if (created) {
                 auto name=std::to_string(10000+kind*3).substr(1)+".bin";
                 auto key=std::filesystem::path("models/ST/COM/MO")/name;
                 auto file="assets/override"/key;
                 if (!std::filesystem::exists(file)) file="assets"/key;
-                auto positions=loadGeometry(file,&mesh);
+                positions=loadGeometry(file,&mesh);
                 if (positions.empty()) throw std::runtime_error("Missing scenery model "+file.string());
-                MorphPlayer animation;
                 animation.load(file);
-                if (animation.count()) {
-                    animation.pose({},mesh,positions);
-                    for (size_t j=0;j<mesh.size();++j) mesh[j].position=positions[j];
-                }
             }
             Vector3 base{2.f*(r[0]-64)+half(8)/2048.f,
                          2.f*(64-r[1])-half(10)/2048.f,
@@ -46,8 +110,15 @@ struct Scenery {
             int scale=(def[3]&16) ? r[16] : 128;
             int radius=((def[4]+256*def[5])*scale)>>7;
             float bottom=0,top=0;
-            for (auto v:mesh) {
-                auto local=Vector3Scale(Vector3Transform(v.position,rotation),scale/128.f);
+            auto transform=MatrixMultiply(rotation,MatrixScale(scale/128.f,scale/128.f,scale/128.f));
+            if (animation.count()) {
+                animation.pose({},mesh,positions);
+                if (def[0]==50 && r[16] && (r[17]==0xfc || r[17]==0xff || r[17]==0xfe))
+                    motions.push_back({kind,r[17],r[16],vertices.size(),base,transform});
+            }
+            for (size_t j=0;j<mesh.size();++j) {
+                auto v=mesh[j];
+                auto local=Vector3Transform(animation.count() ? positions[j] : v.position,transform);
                 bottom=std::min(bottom,local.y);
                 top=std::max(top,local.y);
                 vertices.push_back(Vector3Add(base,local));
