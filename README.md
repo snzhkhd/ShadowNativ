@@ -33,8 +33,9 @@ damage or story progression.
 Approach a door on foot, face it and press E when the prompt appears.
 Passages currently use paired 0xFC events from FDAT slot 3, section four.
 The destination is checked against the collision floor and the view faces
-away from the return door. This exploration mode does not enforce locks,
-play door animations or preserve creature state between visits.
+away from the return door. The source door plays clip 0 and the return door plays clip 1.
+Opening and closing times are provisional. This exploration mode does
+not enforce locks or preserve creature state between visits.
 Use 0 --door-capture to exercise the first passage from the tower to area 4.
 
 ## Disc layout

@@ -1,5 +1,6 @@
 #pragma once
 #include "simulation.h"
+#include "travel.h"
 #include "flight.h"
 #include "morph.h"
 #include "scene.h"
@@ -139,12 +140,16 @@ public:
         return true;
     }
 
-    void draw(Material material,bool wire,bool textures) {
+    void draw(Material material,bool wire,bool textures,const travel::Crossing& crossing) {
         if (!visible) return;
         for (const auto& actor:actors) {
             auto& m=*actor.model;
             if (m.animation.count()) {
-                m.animation.pose(actor.cursor,m.corners,m.vertices);
+                auto cursor=actor.cursor;
+                if (crossing.active() && profiles.at(actor.spawn.kind).type==65535 &&
+                    Vector3Equals(actor.spawn.cellOrigin,crossing.cell()) && m.animation.count()>=2)
+                    cursor={crossing.arriving() ? 1u : 0u,crossing.phase()};
+                m.animation.pose(cursor,m.corners,m.vertices);
                 m.scene.updatePositions(m.vertices);
             }
             m.scene.draw(material,wire,transform(actor),textures);

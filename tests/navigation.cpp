@@ -1,9 +1,26 @@
+#include "travel.h"
 #include "flight.h"
 #include "navigation.h"
 #include <iostream>
 #include <random>
 
 int main() {
+    travel::Crossing crossing;
+    travel::Passage door{};
+    door.area=4;
+    door.sourceCell={10,-6,2};
+    door.returnDoor={0,0,0};
+    crossing.start(door);
+    int loads=0;
+    for (int i=0;i<150;++i) {
+        if (i==10) crossing.start({});
+        if (auto dest=crossing.advance(1.f/60)) {
+            if (dest->area!=4 || crossing.darkness()!=1 || !crossing.arriving()) return 12;
+            ++loads;
+        }
+        if (!Vector3Equals(crossing.cell(),loads ? door.returnDoor : door.sourceCell)) return 13;
+    }
+    if (loads!=1 || crossing.active() || crossing.darkness()!=0) return 14;
     Flight camera;
     for (int i=0;i<8;++i) {
         Vector3 eye{3,2,-7};

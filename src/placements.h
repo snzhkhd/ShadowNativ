@@ -13,6 +13,7 @@ struct CreaturePlacement {
     int kind;
     int zone;
     int rawYaw;
+    Vector3 cellOrigin;
 };
 
 inline std::vector<CreaturePlacement> readCreatures(int area) {
@@ -61,7 +62,8 @@ inline std::vector<CreaturePlacement> readCreatures(int area) {
         const int yaw=word(row,16);
         auto model=folder/(std::to_string(10000+slot).substr(1)+".bin");
         result.push_back({{coord(0),-coord(1),coord(2)},-(yaw&4095)*(2.f*PI/4096.f),
-                          slot,id,model,row[0],tile,row[1],cell[7],yaw});
+                          slot,id,model,row[0],tile,row[1],cell[7],yaw,
+                          {2.f*(cell[8]-64),2.f*(64-cell[9]),2.f*(cell[10]-64)}});
     }
     return result;
 }

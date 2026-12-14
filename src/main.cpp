@@ -76,11 +76,28 @@ int main(int argc, char** argv) try {
             throw std::runtime_error("Tower return passage failed");
         std::array<std::vector<travel::Passage>,48> routes;
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) routes[i]=travel::passages(i);
-        int links=0,returns=0;
+        int links=0,returns=0,animatedDoors=0;
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
             auto mesh=readArea(i,5),geometry=readArea(i);
             navigation::Grid grid(mesh),walls(geometry);
+            auto placements=readCreatures(i);
+            auto definitions=behavior::readProfiles(i);
             for (auto& door:routes[i]) {
+                for (auto& actor:placements) {
+                    if (!Vector3Equals(actor.cellOrigin,door.sourceCell) || definitions.at(actor.kind).type!=65535) continue;
+                    MorphPlayer animation;
+                    animation.load(actor.model);
+                    if (animation.count()<2) continue;
+                    std::vector<TileVertex> corners;
+                    auto end=loadGeometry(actor.model,&corners),begin=end;
+                    animation.pose({0,4096},corners,end);
+                    animation.pose({1,0},corners,begin);
+                    for (size_t j=0;j<end.size();++j)
+                        if (Vector3Distance(end[j],begin[j])>0.01f)
+                            throw std::runtime_error("Door clips do not meet: "+actor.model.string());
+                    ++animatedDoors;
+                    break;
+                }
                 ++links;
                 auto& dest=routes[door.area];
                 auto pos=Vector3Subtract(door.door,Vector3Scale(door.approach,2));
@@ -94,7 +111,7 @@ int main(int argc, char** argv) try {
                 }
             }
         }
-        std::cout<<links<<" passages, "<<returns<<" return approaches\n";
+        std::cout<<animatedDoors<<" animated doors, "<<links<<" passages, "<<returns<<" return approaches\n";
         if (links!=returns) throw std::runtime_error("Door return approach failed");
         int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
@@ -153,7 +170,8 @@ int main(int argc, char** argv) try {
     if (command=="--check") return 0;
     MorphPlayer player;
     if (model) player.load(modelFile);
-    const bool capture = command=="--door-capture" || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
+    const bool doorCapture=command=="--door-capture" || command=="--opening-capture";
+    const bool capture = doorCapture || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
     const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
         capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
@@ -164,10 +182,8 @@ int main(int argc, char** argv) try {
     rlSetClipPlanes(0.005,1500);
     {
         Scene scene;
-        scene.upload(vertices,area,corners,tim);
         Material material = LoadMaterialDefault();
         Flight flight;
-        flight.frame(player.bounds(scene.bounds,corners),!model);
         bool textures = true, wire = false, secondary = false, walking = false;
         auto visual = vertices;
         std::vector<unsigned char> zones;
@@ -178,10 +194,13 @@ int main(int argc, char** argv) try {
         auto indexArea = [&]() {
             population.load(area);
             doors=travel::passages(area);
+            travel::shadeRecesses(doors,visual,corners);
             collision.emplace(surface);
             fallback.emplace(visual);
         };
         if (!model) indexArea();
+        scene.upload(vertices,area,corners,tim);
+        flight.frame(player.bounds(scene.bounds,corners),!model);
         auto spawnPlayer = [&]() {
             flight.place(navigation::spawn,PI/2);
             walking=true;
@@ -192,15 +211,17 @@ int main(int argc, char** argv) try {
             flight.place(eye,PI/2+0.20f);
             walking=true;
         }
-        if (area==0 && command=="--door-capture") {
+        if (area==0 && doorCapture) {
             auto corner=navigation::walk(*collision,*fallback,navigation::spawn,{15.5f,0,0});
             flight.place(navigation::walk(*collision,*fallback,corner,{0,0,3}),PI);
             walking=true;
         }
         bool debug=!walking;
+        travel::Crossing crossing;
+        int frame=0;
         while (!WindowShouldClose()) {
             if (IsKeyPressed(KEY_F1)) debug=!debug;
-            int step = IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
+            int step = crossing.active() ? 0 : IsKeyPressed(KEY_RIGHT)-IsKeyPressed(KEY_LEFT);
             if (model && step) {
                 int index=int(std::find(siblings.begin(),siblings.end(),modelFile)-siblings.begin());
                 int total=int(siblings.size());
@@ -211,11 +232,11 @@ int main(int argc, char** argv) try {
                 scene.upload(vertices,area,corners,textures ? tim : fs::path{});
                 flight.frame(player.bounds(scene.bounds,corners));
             }
-            std::optional<travel::Passage> destination;
-            if (walking && !secondary && !step && (IsKeyPressed(KEY_E) || command=="--door-capture")) {
+            if (walking && !secondary && !step && !crossing.active() && (IsKeyPressed(KEY_E) || (doorCapture && frame==0))) {
                 if (auto door=travel::nearby(doors,flight.camera.position,flight.camera.target))
-                    destination=*door;
+                    crossing.start(*door);
             }
+            auto destination=crossing.advance(doorCapture ? 1.f/30 : GetFrameTime());
             if (!model && (step || destination)) {
                 if (destination) area=destination->area;
                 else do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
@@ -233,7 +254,7 @@ int main(int argc, char** argv) try {
                     flight.frame(player.bounds(scene.bounds,corners),true);
                 }
             }
-            if (!model && IsKeyPressed(KEY_C)) {
+            if (!model && !crossing.active() && IsKeyPressed(KEY_C)) {
                 secondary = !secondary;
                 vertices = secondary ? surface : visual;
                 scene.upload(vertices,secondary || !textures ? -1 : area,corners);
@@ -244,13 +265,13 @@ int main(int argc, char** argv) try {
             }
             if ((!model || !tim.empty()) && !secondary && textures && IsKeyPressed(KEY_R))
                 scene.upload(vertices,area,corners,tim);
-            if (IsKeyPressed(KEY_F)) {
+            if (!crossing.active() && IsKeyPressed(KEY_F)) {
                 debug = true;
                 walking = false;
                 flight.frame(player.bounds(scene.bounds,corners),!model);
             }
-            if (area==0 && IsKeyPressed(KEY_HOME)) spawnPlayer();
-            if (!model && IsKeyPressed(KEY_G)) {
+            if (area==0 && !crossing.active() && IsKeyPressed(KEY_HOME)) spawnPlayer();
+            if (!model && !crossing.active() && IsKeyPressed(KEY_G)) {
                 if (walking) { walking=false; debug=true; }
                 else if (auto eye = navigation::land(*collision,flight.camera.position)) {
                     flight.camera.target = Vector3Add(flight.camera.target,Vector3Subtract(*eye,flight.camera.position));
@@ -261,14 +282,14 @@ int main(int argc, char** argv) try {
             if (!model) {
                 if (IsKeyPressed(KEY_B)) population.visible=!population.visible;
                 if (IsKeyPressed(KEY_SPACE)) population.paused=!population.paused;
-                if (IsKeyPressed(KEY_N) || command=="--creature-capture") {
+                if ((!crossing.active() && IsKeyPressed(KEY_N)) || command=="--creature-capture") {
                     int target=argc>next+1 ? std::max(0,std::stoi(argv[next+1])) : -1;
                     if (population.focus(flight,*fallback,target)) { walking=false; debug=true; }
                 }
             }
             if (IsKeyPressed(KEY_TAB)) wire = !wire;
             auto old = flight.camera.position;
-            flight.update(GetFrameTime(),walking);
+            if (!crossing.active()) flight.update(GetFrameTime(),walking);
             if (walking) {
                 auto delta = Vector3Subtract(flight.camera.position,old);
                 auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z},
@@ -304,9 +325,9 @@ int main(int argc, char** argv) try {
             BeginMode3D(flight.camera);
             rlSetMatrixModelview(flight.view());
             scene.draw(material,wire);
-            if (!model && !secondary) population.draw(material,wire,textures);
+            if (!model && !secondary) population.draw(material,wire,textures,crossing);
             EndMode3D();
-            if (walking && !secondary && travel::nearby(doors,flight.camera.position,flight.camera.target)) {
+            if (!crossing.active() && walking && !secondary && travel::nearby(doors,flight.camera.position,flight.camera.target)) {
                 int x=GetScreenWidth()/2,y=GetScreenHeight()-90;
                 DrawRectangle(x-80,y-7,160,36,Fade(BLACK,0.75f));
                 DrawText("[E]  Enter",x-MeasureText("[E]  Enter",20)/2,y,20,RAYWHITE);
@@ -321,9 +342,12 @@ int main(int argc, char** argv) try {
                     flight.camera.position.y,flight.camera.position.z),20,48,16,SKYBLUE);
                 DrawText(walking ? "Mouse look    WASD move    Shift run    Left Alt cursor    F1 hide info    G fly" : "RMB look    WASD move    Q/E height    Shift boost    F frame    Tab wire    Home spawn (area 0)",20,GetScreenHeight()-32,16,LIGHTGRAY);
             }
-            if (capture) TakeScreenshot("scene.png");
+            if (crossing.active()) DrawRectangle(0,0,GetScreenWidth(),GetScreenHeight(),Fade(BLACK,crossing.darkness()));
+            bool snapshot=capture && (!doorCapture || frame==(command=="--opening-capture" ? 20 : 65));
+            if (snapshot) TakeScreenshot("scene.png");
             EndDrawing();
-            if (capture) break;
+            if (snapshot) break;
+            if (doorCapture) ++frame;
         }
         UnloadMaterial(material);
     }
