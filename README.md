@@ -30,6 +30,13 @@ the entrance in area 0. Escape quits. Passing an area number explicitly
 opens the overview as before. This is an exploration build with no combat
 damage or story progression.
 
+Approach a door on foot, face it and press E when the prompt appears.
+Passages currently use paired 0xFC events from FDAT slot 3, section four.
+The destination is checked against the collision floor and the view faces
+away from the return door. This exploration mode does not enforce locks,
+play door animations or preserve creature state between visits.
+Use 0 --door-capture to exercise the first passage from the tower to area 4.
+
 ## Disc layout
 
 assets/index.json lists the original ISO paths, LBAs and archive slots.

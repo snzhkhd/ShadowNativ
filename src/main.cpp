@@ -1,3 +1,4 @@
+#include "travel.h"
 #include "flight.h"
 #include "morph.h"
 #include "atlas.h"
@@ -65,6 +66,22 @@ int main(int argc, char** argv) try {
         if (std::abs(corner.x-10)>0.001f || leftPath.z<0.99f ||
             Vector3Distance(wall,corner)>0.4f || Vector3Transform(leftPath,entrance.view()).x>-2.99f)
             throw std::runtime_error("Expected a left turn at the first corridor");
+        auto towerDoors=travel::passages(0);
+        auto exit=travel::nearby(towerDoors,leftPath,Vector3Add(leftPath,{0,0,1}));
+        if (!exit || exit->area!=4 || travel::nearby(towerDoors,leftPath,corner))
+            throw std::runtime_error("First door interaction failed");
+        auto hallDoors=travel::passages(4);
+        auto back=travel::nearby(hallDoors,Vector3Subtract(exit->eye,{0,0,1}),{0,0,0});
+        if (!back || back->area!=0 || Vector3Distance(back->eye,{10,corner.y,0})>0.01f)
+            throw std::runtime_error("Tower return passage failed");
+        int links=0;
+        for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
+            auto doors=travel::passages(i);
+            links+=int(doors.size());
+            if (i==0 || i==4) for (auto door:doors)
+                std::cout<<"Passage "<<i<<" to "<<door.area<<" y "<<door.eye.y<<"\n";
+        }
+        std::cout<<links<<" passages\n";
         int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
@@ -122,7 +139,7 @@ int main(int argc, char** argv) try {
     if (command=="--check") return 0;
     MorphPlayer player;
     if (model) player.load(modelFile);
-    const bool capture = command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
+    const bool capture = command=="--door-capture" || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
     const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
         capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
@@ -143,8 +160,10 @@ int main(int argc, char** argv) try {
         auto surface = model ? std::vector<Vector3>{} : readArea(area,5,nullptr,&zones);
         std::optional<navigation::Grid> collision, fallback;
         Population population;
+        std::vector<travel::Passage> doors;
         auto indexArea = [&]() {
             population.load(area);
+            doors=travel::passages(area);
             collision.emplace(surface);
             fallback.emplace(visual);
         };
@@ -157,6 +176,11 @@ int main(int argc, char** argv) try {
         if (area==0 && command=="--turn-capture") {
             auto eye=navigation::walk(*collision,*fallback,navigation::spawn,{13.5f,0,0});
             flight.place(eye,PI/2+0.20f);
+            walking=true;
+        }
+        if (area==0 && command=="--door-capture") {
+            auto corner=navigation::walk(*collision,*fallback,navigation::spawn,{15.5f,0,0});
+            flight.place(navigation::walk(*collision,*fallback,corner,{0,0,3}),PI);
             walking=true;
         }
         bool debug=!walking;
@@ -173,16 +197,27 @@ int main(int argc, char** argv) try {
                 scene.upload(vertices,area,corners,textures ? tim : fs::path{});
                 flight.frame(player.bounds(scene.bounds,corners));
             }
-            if (!model && step) {
-                do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
+            std::optional<travel::Passage> destination;
+            if (walking && !secondary && !step && (IsKeyPressed(KEY_E) || command=="--door-capture")) {
+                if (auto door=travel::nearby(doors,flight.camera.position,flight.camera.target))
+                    destination=*door;
+            }
+            if (!model && (step || destination)) {
+                if (destination) area=destination->area;
+                else do { area = (area+step+48)%48; } while (!fs::exists(areaBlock(area,1)));
                 surface = readArea(area,5,nullptr,&zones);
                 visual = readArea(area,4,&corners);
                 indexArea();
                 vertices = secondary ? surface : visual;
-                debug = true;
-                walking = false;
                 scene.upload(vertices,secondary || !textures ? -1 : area,corners);
-                flight.frame(player.bounds(scene.bounds,corners),!model);
+                if (destination) {
+                    flight.place(destination->eye,destination->heading);
+                    std::cout<<"Entered area "<<area<<'\n';
+                } else {
+                    debug=true;
+                    walking=false;
+                    flight.frame(player.bounds(scene.bounds,corners),true);
+                }
             }
             if (!model && IsKeyPressed(KEY_C)) {
                 secondary = !secondary;
@@ -257,6 +292,11 @@ int main(int argc, char** argv) try {
             scene.draw(material,wire);
             if (!model && !secondary) population.draw(material,wire,textures);
             EndMode3D();
+            if (walking && !secondary && travel::nearby(doors,flight.camera.position,flight.camera.target)) {
+                int x=GetScreenWidth()/2,y=GetScreenHeight()-90;
+                DrawRectangle(x-80,y-7,160,36,Fade(BLACK,0.75f));
+                DrawText("[E]  Enter",x-MeasureText("[E]  Enter",20)/2,y,20,RAYWHITE);
+            }
             if (debug) {
                 if (!model) population.hud();
                 DrawText(TextFormat("%s   /   %i triangles",model ? (modelFile.filename().string()+"   [Left / Right]").c_str() : ("Area "+std::to_string(area)+"   [Left / Right]").c_str(),int(vertices.size()/3)),20,18,20,RAYWHITE);
