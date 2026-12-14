@@ -189,3 +189,12 @@ Actors in ordinary zones wait four ticks after a change before activation.
 Actors in zone 255 can also activate within 0x7000 horizontal game units.
 Dormant actors stay visible for inspection. This is zone gating, not a
 line-of-sight test. The --check-actors diagnostic bypasses zone gating.
+
+## Area scenery
+
+The fourth section of FDAT slot 3 also places MO objects. The renderer
+loads slot 3 * kind from MO.T for IDs 0 through 217, using the original
+cell coordinates, signed offsets and yaw. Shared VRAM block 481 supplies
+additional texture data. Models use their initial pose. Script changes
+and object collision are not yet simulated. Use 4 --scenery-capture
+for the pillars and 4 --graves-capture for the graveyard.

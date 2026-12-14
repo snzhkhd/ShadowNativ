@@ -18,9 +18,10 @@ struct AreaAtlas {
         std::vector<bool> written(vram.size());
         std::vector<TimPatch> patches;
         if (!tim.empty()) loadTimChain(tim,vram,written,patches);
-        else for (int slot : {0,6}) {
-            std::ifstream input(areaBlock(area,slot),std::ios::binary);
-            if (!input && slot==0 && area>=44) continue;
+        else for (int slot : {481,0,6}) {
+            // Shared MO palettes and page 13 precede area-specific transfers.
+            std::ifstream input(areaBlock(slot==481 ? 0 : area,slot),std::ios::binary);
+            if (!input && (slot==481 || (slot==0 && area>=44))) continue;
             if (!input) throw std::runtime_error("Missing FDAT image block");
             auto word = [&]() {
                 unsigned char b[2];

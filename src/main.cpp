@@ -1,3 +1,4 @@
+#include "scenery.h"
 #include "travel.h"
 #include "flight.h"
 #include "morph.h"
@@ -23,13 +24,20 @@ int main(int argc, char** argv) try {
         return 0;
     }
     if (option=="--check-all") {
-        int count=0,placements=0;
+        int count=0,placements=0,props=0,missing=0;
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
             std::cout << "Area " << i << " " << readArea(i).size()/3 << " triangles\n";
             readArea(i,5);
             std::vector<TileVertex> corners;
             readArea(i,4,&corners);
             AreaAtlas atlas(i,corners);
+            Scenery scenery(i);
+            props+=scenery.count;
+            if (!scenery.corners.empty()) {
+                AreaAtlas objectAtlas(i,scenery.corners);
+                missing+=objectAtlas.missingCorners;
+                std::cout<<"Scenery "<<i<<" "<<scenery.count<<" missing "<<objectAtlas.missingCorners<<"/"<<scenery.corners.size()<<"\n";
+            }
             auto profiles=behavior::readProfiles(i);
             for (const auto& actor:readCreatures(i)) {
                 if (size_t(actor.kind)>=profiles.size()) throw std::runtime_error("Invalid kind");
@@ -38,6 +46,7 @@ int main(int argc, char** argv) try {
             }
             ++count;
         }
+        std::cout<<props<<" props, "<<missing<<" missing UVs\n";
         const auto surface = readArea(0,5);
         auto visual = readArea(0);
         navigation::Grid collision(surface), fallback(visual);
@@ -171,7 +180,7 @@ int main(int argc, char** argv) try {
     MorphPlayer player;
     if (model) player.load(modelFile);
     const bool doorCapture=command=="--door-capture" || command=="--opening-capture";
-    const bool capture = doorCapture || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
+    const bool capture = doorCapture || command=="--graves-capture" || command=="--scenery-capture" || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
     const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
         capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
@@ -182,6 +191,7 @@ int main(int argc, char** argv) try {
     rlSetClipPlanes(0.005,1500);
     {
         Scene scene;
+        std::optional<Scene> objects;
         Material material = LoadMaterialDefault();
         Flight flight;
         bool textures = true, wire = false, secondary = false, walking = false;
@@ -193,6 +203,10 @@ int main(int argc, char** argv) try {
         std::vector<travel::Passage> doors;
         auto indexArea = [&]() {
             population.load(area);
+            Scenery scenery(area);
+            objects.reset();
+            if (!scenery.vertices.empty())
+                objects.emplace().upload(scenery.vertices,area,scenery.corners);
             doors=travel::passages(area);
             travel::blackOutPortals(doors,visual,corners);
             collision.emplace(surface);
@@ -214,6 +228,14 @@ int main(int argc, char** argv) try {
         if (area==0 && doorCapture) {
             auto corner=navigation::walk(*collision,*fallback,navigation::spawn,{15.5f,0,0});
             flight.place(navigation::walk(*collision,*fallback,corner,{0,0,3}),PI);
+            walking=true;
+        }
+        if (area==4 && command=="--scenery-capture") {
+            flight.place({0,navigation::eyeHeight,13},PI);
+            walking=true;
+        }
+        if (area==4 && command=="--graves-capture") {
+            flight.place({14.f,navigation::eyeHeight,14},PI-0.27f);
             walking=true;
         }
         bool debug=!walking;
@@ -325,6 +347,7 @@ int main(int argc, char** argv) try {
             BeginMode3D(flight.camera);
             rlSetMatrixModelview(flight.view());
             scene.draw(material,wire);
+            if (objects && !secondary) objects->draw(material,wire,MatrixIdentity(),textures);
             if (!model && !secondary) population.draw(material,wire,textures,crossing);
             EndMode3D();
             if (!crossing.active() && walking && !secondary && travel::nearby(doors,flight.camera.position,flight.camera.target)) {
