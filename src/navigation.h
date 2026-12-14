@@ -10,7 +10,7 @@
 namespace navigation {
 constexpr float eyeHeight = 1600.f/2048.f;
 constexpr float stepHeight = 0.18f;
-constexpr Vector3 spawn{-6.f,-1472.f/2048.f,-2.f};
+constexpr Vector3 spawn{-5.5f,-1472.f/2048.f,-2.f};
 
 // Two render units per map cell. Each triangle is indexed in every cell
 // touched by its XZ bounds. The source vector must outlive the index.

@@ -41,12 +41,11 @@ int main(int argc, char** argv) try {
         auto visual = readArea(0);
         navigation::Grid collision(surface), fallback(visual);
         auto start = navigation::spawn;
-        auto moved = navigation::walk(collision,fallback,start,{0,0,-0.25f});
-        auto forward = navigation::walk(collision,fallback,start,{-0.5f,0,0});
-        auto blocked = navigation::walk(collision,fallback,start,{0.25f,0,0});
-        if (forward.x>-6.49f || std::abs(moved.z-start.z+0.25f)>0.001f || std::abs(moved.y-start.y)>0.001f ||
-            Vector3Distance(blocked,start)>0.001f)
-            throw std::runtime_error("Spawn walking check failed");
+        auto forward = navigation::walk(collision,fallback,start,{1,0,0});
+        auto blocked = navigation::walk(collision,fallback,start,{-1,0,0});
+        if (std::abs(forward.x-start.x-1)>0.001f || std::abs(forward.y-start.y)>0.001f ||
+            blocked.x<=-6.f || blocked.x>=start.x)
+            throw std::runtime_error("Entrance passage check failed");
         int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
@@ -132,7 +131,7 @@ int main(int argc, char** argv) try {
         };
         if (!model) indexArea();
         auto spawnPlayer = [&]() {
-            flight.place(navigation::spawn,-PI/2);
+            flight.place(navigation::spawn,PI/2);
             walking=true;
         };
         if (argc==1 || (area==0 && command=="--spawn-capture")) spawnPlayer();
