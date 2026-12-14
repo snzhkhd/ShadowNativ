@@ -66,6 +66,17 @@ int main() {
     if (contact(attack,1024,front,def,2,0)!=Contact::OutOfReach) return 19;
     if (contact(attack,1024,evaluate(origin,{0,0,-1},0,0,0),def,0.5f,0)!=Contact::OutOfReach) return 20;
     if (canSpawn(55,4095) || !canSpawn(55,4096) || !canSpawn(56,0)) return 31;
+    GraveRise grave;
+    grave.advance(0xa00);
+    if (grave.state!=GraveRise::State::Waiting) return 34;
+    for (int i=1;i<=8;++i) {
+        grave.advance(0xa01);
+        if (grave.state!=GraveRise::State::Rising || grave.depth!=0xc00-0x180*i) return 35;
+    }
+    for (int phase:{4095,0,4095}) {
+        grave.advance(phase);
+        if (grave.state!=GraveRise::State::Released || grave.depth) return 36;
+    }
     ZoneHistory history;
     history.observe(2);
     for (int i=0;i<4;++i) {

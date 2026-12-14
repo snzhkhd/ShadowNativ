@@ -8,6 +8,26 @@
 
 namespace behavior {
 
+// Area 4 overlay 801ED4A0, 801ED500, 801ED8D0 and 801ED7B4.
+// The event and actor addresses resolve to slots 19 and 32 respectively.
+struct GraveRise {
+    static constexpr int area=4, record=19, slot=32, action=2;
+    enum class State { Waiting, Rising, Released };
+    State state=State::Waiting;
+    int depth=0;
+
+    void advance(int phase) {
+        if (state==State::Waiting && phase>0xa00) {
+            depth=0xc00;
+            state=State::Rising;
+        }
+        if (state==State::Rising) {
+            if (depth>0) depth-=0x180;
+            else state=State::Released;
+        }
+    }
+};
+
 struct Perception {
     int bearing, angleError, horizontal;
     std::uint32_t distanceSquared;

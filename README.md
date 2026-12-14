@@ -199,8 +199,8 @@ The fourth section of FDAT slot 3 also places MO objects. The renderer
 loads slot 3 * kind from MO.T for IDs 0 through 217, using the original
 cell coordinates, signed offsets and yaw. Shared VRAM block 481 supplies
 additional texture data. Type 50 scenery uses the original clip speed, one-shot, return and loop modes.
-E is a provisional trigger for one-shot and returning objects. The command
-4 --grave-use captures the first grave after activation. One-shot events
+Press E within the object's horizontal and vertical limits. Area 4 grave 19 accepts use within 1200 PSX units regardless of facing. Once its phase exceeds 0xA00 (tick 43), skeleton 32 rises over eight ticks. Grave 12 does not release it. The command
+4 --grave-use 46 captures the first grave after activation. One-shot events
 remain open across area changes during the current session. Player and creature movement use the radius in definition +4,
 with vertical bounds from the model. Zero-radius objects have no cylinder. Interior doors and grave covers in
 area 4 swap their paired FDAT collision tiles at phase 0xC00. This timing

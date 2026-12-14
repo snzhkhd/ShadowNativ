@@ -184,7 +184,8 @@ int main(int argc, char** argv) try {
     if (model) player.load(modelFile);
     const bool doorCapture=command=="--door-capture" || command=="--opening-capture";
     const bool capture = doorCapture || command=="--grave-use" || command=="--graves-capture" || command=="--scenery-capture" || command=="--turn-capture" || command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
-    const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
+    const int captureTick = command=="--grave-use" ? (argc>next+1 ? std::stoi(argv[next+1]) : 48) :
+        command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
         capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
     SetConfigFlags(capture ? FLAG_WINDOW_HIDDEN : FLAG_WINDOW_RESIZABLE);
@@ -224,7 +225,9 @@ int main(int argc, char** argv) try {
             collision.emplace(surface);
             props->collisionChanged=false;
         };
+        float simulationTicks=0;
         auto indexArea = [&]() {
+            simulationTicks=0;
             population.load(area);
             auto& scenery=props.emplace(area,objectMemory.at(area));
             objects.reset();
@@ -267,8 +270,7 @@ int main(int argc, char** argv) try {
             auto* grave=props->nearby(flight.camera);
             if (!grave || grave->kind!=28) throw std::runtime_error("Grave is not accessible");
             grave->playing=true;
-            for (int tick=0;tick<80;++tick) props->update(1.f/30,flight.camera.position);
-            objects->updatePositions(props->vertices);
+            flight.place({14,navigation::eyeHeight,15.8f},PI);
         }
         bool debug=!walking;
         travel::Crossing crossing;
@@ -365,26 +367,31 @@ int main(int argc, char** argv) try {
                 player.sample(capture ? 0.f : GetFrameTime(),corners,vertices);
                 scene.updatePositions(vertices);
             }
-            if (!model) {
-                if (objects && !population.paused && props->update(GetFrameTime(),flight.camera.position))
-                    objects->updatePositions(props->vertices);
-                if (props->collisionChanged) {
-                    rebuildCollision();
-                    if (secondary) {
-                        vertices=surface;
-                        scene.upload(vertices,-1,corners);
+            if (!model && !population.paused) {
+                // Step the event and actor scripts on the same 30 Hz clock.
+                simulationTicks+=std::clamp(GetFrameTime(),0.f,0.1f)*30;
+                int steps=int(simulationTicks);
+                simulationTicks-=steps;
+                if (capture) steps=doorCapture ? 1 : command=="--grave-use" || !walking ? captureTick : 5;
+                bool dirty=false;
+                for (int i=0;i<steps;++i) {
+                    dirty|=props->update(1.f/30,flight.camera.position);
+                    if (props->collisionChanged) {
+                        rebuildCollision();
+                        if (secondary) {
+                            vertices=surface;
+                            scene.upload(vertices,-1,corners);
+                        }
                     }
+                    size_t triangle=0;
+                    Ray down{flight.camera.position,{0,-1,0}};
+                    auto hit=collision->nearest(down,4.f,&triangle);
+                    int zone=hit.hit ? zones.at(triangle) : 255;
+                    population.step(flight.camera.position,*collision,*fallback,zone,walking && !secondary,
+                                    props->obstacles,props->phaseOf(behavior::GraveRise::record));
                 }
-                size_t triangle=0;
-                Ray down{flight.camera.position,{0,-1,0}};
-                auto hit=collision->nearest(down,4.f,&triangle);
-                int zone=hit.hit ? zones.at(triangle) : 255;
-                if (capture) {
-                    int steps=walking ? (doorCapture ? 1 : 5) : captureTick;
-                    for (int tick=0;tick<steps;++tick)
-                        population.update(1.f/30,flight.camera.position,*collision,*fallback,zone,walking,props->obstacles);
-                    population.report();
-                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback,zone,walking && !secondary,props->obstacles);
+                if (objects && dirty) objects->updatePositions(props->vertices);
+                if (capture) population.report();
             }
             BeginDrawing();
             ClearBackground(crossing.active() ? BLACK : Color{21,25,31,255});

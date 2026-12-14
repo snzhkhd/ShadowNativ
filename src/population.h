@@ -38,7 +38,12 @@ class Population {
     behavior::ZoneHistory zone;
     std::mt19937 random;
     int selected=-1;
-    float accumulator=0;
+    bool cemetery=false;
+    behavior::GraveRise grave;
+    bool hidden(const Actor& actor) const {
+        return cemetery && actor.initial.id==behavior::GraveRise::slot &&
+            grave.state==behavior::GraveRise::State::Waiting;
+    }
 
     static Matrix transform(const Actor& actor) {
         const auto p=actor.spawn.position;
@@ -57,7 +62,9 @@ public:
         actors.clear();
         models.clear();
         selected=-1;
-        accumulator=0;
+        cemetery=area==behavior::GraveRise::area;
+        if (cemetery && grave.state==behavior::GraveRise::State::Rising)
+            grave={behavior::GraveRise::State::Released,0};
         // Repeatable preview rolls, independent of the renderer's random state.
         std::mt19937 rolls(0x53540000u+area);
         for (auto& placement:readCreatures(area)) {
@@ -81,38 +88,48 @@ public:
         return false;
     }
 
-    void update(float seconds, Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual,int floorZone,bool walking=false,
-                const navigation::Obstacles& obstacles={}) {
-        if (paused) return;
-        accumulator+=std::clamp(seconds,0.f,0.1f)*30.f;
-        while (accumulator>=1.f) {
-            accumulator-=1.f;
-            zone.observe(floorZone);
-            unsigned ordinal=0;
-            for (auto& actor:actors) {
-                auto& a=actor.spawn;
-                auto& animation=actor.model->animation;
-                const auto& profile=profiles.at(a.kind);
-                auto sense=behavior::evaluate(a.position,observer,a.rawYaw,tick,ordinal);
-                bool active=zone.active(a.zone,sense.horizontal,actor.active) &&
-                    (!walking || actor.active || behavior::canSpawn(a.id,sense.horizontal));
-                if (!active && actor.active) {
-                    a=actor.initial;
-                    actor.brain={};
-                    actor.cursor={};
+    void step(Vector3 observer,const navigation::Grid& collision,const navigation::Grid& visual,
+              int floorZone,bool walking,const navigation::Obstacles& obstacles,int gravePhase) {
+        if (cemetery) grave.advance(gravePhase);
+        zone.observe(floorZone);
+        unsigned ordinal=0;
+        for (auto& actor:actors) {
+            auto& a=actor.spawn;
+            auto& animation=actor.model->animation;
+            const auto& profile=profiles.at(a.kind);
+            if (cemetery && a.id==behavior::GraveRise::slot) {
+                if (hidden(actor)) continue;
+                if (grave.state==behavior::GraveRise::State::Rising) {
+                    auto& brain=actor.brain;
+                    brain.action=behavior::GraveRise::action;
+                    const auto& action=profile.actions.at(brain.action);
+                    brain.phase+=action.speed;
+                    actor.cursor={size_t(action.clip),float(brain.phase)};
+                    a.position.y=actor.initial.position.y-grave.depth/2048.f;
+                    actor.active=true;
+                    ++ordinal;
+                    continue;
                 }
-                actor.active=active;
-                if (!active) continue;
-                ++ordinal;
-                if (stepActor(a,actor.brain,profile,observer,sense,random,collision,visual,walking && visible,obstacles)) {
-                    int clip=profile.actions[actor.brain.action].clip;
-                    if (size_t(clip)<animation.count()) actor.cursor={size_t(clip)};
-                }
-                if (actor.brain.action>=0) actor.cursor.phase=float(actor.brain.phase);
-                else if (profile.type!=65535) animation.advance(actor.cursor,1.f);
             }
-            ++tick;
+            auto sense=behavior::evaluate(a.position,observer,a.rawYaw,tick,ordinal);
+            bool active=zone.active(a.zone,sense.horizontal,actor.active) &&
+                (!walking || actor.active || behavior::canSpawn(a.id,sense.horizontal));
+            if (!active && actor.active) {
+                a=actor.initial;
+                actor.brain={};
+                actor.cursor={};
+            }
+            actor.active=active;
+            if (!active) continue;
+            ++ordinal;
+            if (stepActor(a,actor.brain,profile,observer,sense,random,collision,visual,walking && visible,obstacles)) {
+                int clip=profile.actions[actor.brain.action].clip;
+                if (size_t(clip)<animation.count()) actor.cursor={size_t(clip)};
+            }
+            if (actor.brain.action>=0) actor.cursor.phase=float(actor.brain.phase);
+            else if (profile.type!=65535) animation.advance(actor.cursor,1.f);
         }
+        ++tick;
     }
 
     bool focus(Flight& flight,const navigation::Grid& walls,int index=-1) {
@@ -145,6 +162,7 @@ public:
     void draw(Material material,bool wire,bool textures,const travel::Crossing& crossing,bool walking) {
         if (!visible) return;
         for (const auto& actor:actors) {
+            if (hidden(actor)) continue;
             if (walking && !actor.active && profiles.at(actor.spawn.kind).type!=65535) continue;
             auto& m=*actor.model;
             if (m.animation.count()) {
@@ -160,6 +178,7 @@ public:
     }
 
     void report() const {
+        if (cemetery) std::cout<<"Grave state "<<int(grave.state)<<" depth "<<grave.depth<<"\n";
         if (selected<0) return;
         const auto& a=actors[selected];
         std::cout << "Record " << a.spawn.id << ", zone " << a.spawn.zone << "/" << zone.current
