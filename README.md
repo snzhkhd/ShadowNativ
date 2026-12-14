@@ -153,3 +153,8 @@ The 0xffff type is treated as a prop. Other areas reuse this controller
 provisionally. The original area-specific scripts, damage resolution,
 flight physics and special action transitions are incomplete. Movement
 uses the native walking collision approximation. The preview runs at 30 Hz.
+
+For a fixed simulation tick run ./ShadowNative.cmd 1 --creature-capture 2 45.
+Morph playback follows each action's 4096-unit phase. Segment lengths and
+interpolation follow sub_80033CFC. Standalone previews without an actor
+advance by 256 phase units per tick.

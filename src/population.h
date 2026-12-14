@@ -81,7 +81,8 @@ public:
                     int clip=profile.actions[actor.brain.action].clip;
                     if (size_t(clip)<animation.count()) actor.cursor={size_t(clip)};
                 }
-                if (profile.type!=65535) animation.advance(actor.cursor,1.f);
+                if (actor.brain.action>=0) actor.cursor.phase=float(actor.brain.phase);
+                else if (profile.type!=65535) animation.advance(actor.cursor,1.f);
             }
             ++tick;
         }

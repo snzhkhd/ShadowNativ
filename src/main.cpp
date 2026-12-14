@@ -101,7 +101,8 @@ int main(int argc, char** argv) try {
     MorphPlayer player;
     if (model) player.load(modelFile);
     const bool capture = command=="--capture" || command=="--spawn-capture" || command=="--creature-capture";
-    const int captureTick = capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
+    const int captureTick = command=="--creature-capture" && argc>next+2 ? std::stoi(argv[next+2]) :
+        capture && model && argc>next+1 ? std::stoi(argv[next+1]) : 0;
     if (captureTick<0 || captureTick>3600) throw std::runtime_error("Invalid capture tick");
     SetConfigFlags(capture ? FLAG_WINDOW_HIDDEN : FLAG_WINDOW_RESIZABLE);
     InitWindow(1200,800,"Shadow Tower | Native");
@@ -203,7 +204,12 @@ int main(int argc, char** argv) try {
                 player.sample(capture ? 0.f : GetFrameTime(),corners,vertices);
                 scene.updatePositions(vertices);
             }
-            if (!model) population.update(GetFrameTime(),flight.camera.position,*collision,*fallback);
+            if (!model) {
+                if (capture) {
+                    for (int tick=0;tick<captureTick;++tick)
+                        population.update(1.f/30,flight.camera.position,*collision,*fallback);
+                } else population.update(GetFrameTime(),flight.camera.position,*collision,*fallback);
+            }
             BeginDrawing();
             ClearBackground({21,25,31,255});
             BeginMode3D(flight.camera);

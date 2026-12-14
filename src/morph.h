@@ -9,15 +9,14 @@
 
 // Single-object MO clips store signed displacements relative to the TMD pose.
 class MorphPlayer {
-    struct Segment { int from, to; float ticks; };
+    struct Segment { int from, to; int duration; };
     std::vector<std::vector<Vector3>> poses;
     std::vector<std::vector<Segment>> clips;
 public:
     // The animation data is shared, but every actor advances its own cursor.
     struct Cursor {
         size_t clip = 0;
-        size_t segment = 0;
-        float elapsed = 0;
+        float phase = 0;
     };
 private:
     Cursor preview;
@@ -65,14 +64,14 @@ public:
             auto& seq=clips.emplace_back();
             for (size_t j=0;j<frames;++j) {
                 auto q=word(p+4+j*4);
-                auto speed=half(q);
+                auto duration=half(q);
                 int from=data.at(q+3),to=data.at(q+2);
                 if (missingLast && (size_t(from)==num || size_t(to)==num)) {
                     clips.pop_back();
                     break;
                 }
                 if (size_t(from)>=num || size_t(to)>=num) throw std::runtime_error("Invalid morph target");
-                seq.push_back({from,to,speed ? 4096.f/speed : 1.f});
+                seq.push_back({from,to,duration});
             }
         }
     }
@@ -98,21 +97,31 @@ public:
 
     void advance(Cursor& cursor,float ticks) const {
         if (clips.empty()) return;
-        const auto& seq=clips.at(cursor.clip);
-        cursor.elapsed+=ticks;
-        while (cursor.elapsed>=seq.at(cursor.segment).ticks) {
-            cursor.elapsed-=seq[cursor.segment].ticks;
-            cursor.segment=(cursor.segment+1)%seq.size();
-        }
+        // A standalone preview has no action packet. Use 256 phase units per tick.
+        cursor.phase=std::fmod(cursor.phase+ticks*256.f,4096.f);
     }
 
     void pose(const Cursor& cursor,const std::vector<TileVertex>& corners,std::vector<Vector3>& out) const {
         if (clips.empty()) return;
-        auto [from,to,ticks]=clips.at(cursor.clip).at(cursor.segment);
+        // sub_80033CFC accumulates segment lengths in a 4096-unit cycle.
+        // Zero-duration segments are skipped at internal boundaries.
+        const auto& seq=clips.at(cursor.clip);
+        int phase=std::clamp(int(cursor.phase),0,4096);
+        const Segment* selected=&seq.back();
+        int weight=4096;
+        for (const auto& frame:seq) {
+            if (phase<frame.duration) {
+                selected=&frame;
+                weight=(phase*4096)/frame.duration;
+                break;
+            }
+            phase-=frame.duration;
+        }
+        auto [from,to,duration]=*selected;
         out.resize(corners.size());
         for (size_t i=0;i<corners.size();++i) {
             auto index=corners[i].vertexIndex;
-            auto displacement=Vector3Lerp(poses[from].at(index),poses[to].at(index),cursor.elapsed/ticks);
+            auto displacement=Vector3Lerp(poses[from].at(index),poses[to].at(index),weight/4096.f);
             out[i]=Vector3Add(corners[i].position,displacement);
         }
     }
