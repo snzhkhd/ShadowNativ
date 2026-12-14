@@ -74,14 +74,28 @@ int main(int argc, char** argv) try {
         auto back=travel::nearby(hallDoors,Vector3Subtract(exit->eye,{0,0,1}),{0,0,0});
         if (!back || back->area!=0 || Vector3Distance(back->eye,{10,corner.y,0})>0.01f)
             throw std::runtime_error("Tower return passage failed");
-        int links=0;
+        std::array<std::vector<travel::Passage>,48> routes;
+        for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) routes[i]=travel::passages(i);
+        int links=0,returns=0;
         for (int i=0;i<48;++i) if (fs::exists(areaBlock(i,1))) {
-            auto doors=travel::passages(i);
-            links+=int(doors.size());
-            if (i==0 || i==4) for (auto door:doors)
-                std::cout<<"Passage "<<i<<" to "<<door.area<<" y "<<door.eye.y<<"\n";
+            auto mesh=readArea(i,5),geometry=readArea(i);
+            navigation::Grid grid(mesh),walls(geometry);
+            for (auto& door:routes[i]) {
+                ++links;
+                auto& dest=routes[door.area];
+                auto pos=Vector3Subtract(door.door,Vector3Scale(door.approach,2));
+                for (auto& other:dest) {
+                    if (other.area!=i || Vector3Distance(other.eye,Vector3Add(pos,{0,navigation::eyeHeight,0}))>0.31f) continue;
+                    auto stop=navigation::walk(grid,walls,other.eye,Vector3Scale(door.approach,3),
+                        [&](Vector3 from,Vector3 to) {return travel::blocks(routes[i],from,to);});
+                    if (travel::nearby(routes[i],stop,Vector3Add(stop,door.approach))==&door) ++returns;
+                    else std::cout<<"Passage blocked "<<i<<" to "<<door.area<<"\n";
+                    break;
+                }
+            }
         }
-        std::cout<<links<<" passages\n";
+        std::cout<<links<<" passages, "<<returns<<" return approaches\n";
+        if (links!=returns) throw std::runtime_error("Door return approach failed");
         int models=0, textured=0, animated=0, clips=0;
         for (const auto& entry : fs::recursive_directory_iterator("assets/models")) {
             if (entry.path().extension()!=".bin") continue;
@@ -258,7 +272,7 @@ int main(int argc, char** argv) try {
             if (walking) {
                 auto delta = Vector3Subtract(flight.camera.position,old);
                 auto eye = navigation::walk(*collision,*fallback,old,{delta.x,0,delta.z},
-                    [&](Vector3 from,Vector3 to) { return !secondary && population.blocksPlayer(from,to); });
+                    [&](Vector3 from,Vector3 to) { return !secondary && (travel::blocks(doors,from,to) || population.blocksPlayer(from,to)); });
                 auto correction = Vector3Subtract(eye,flight.camera.position);
                 flight.camera.target = Vector3Add(flight.camera.target,correction);
                 flight.camera.position = eye;

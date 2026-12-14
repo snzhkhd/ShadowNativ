@@ -33,7 +33,7 @@ inline std::vector<Exit> records(int area) {
 }
 
 struct Passage {
-    Vector3 door,eye;
+    Vector3 door,eye,approach;
     float heading;
     int area;
 };
@@ -56,18 +56,39 @@ inline std::vector<Passage> passages(int area) {
             auto eye=navigation::land(grid,probe);
             if (!eye || std::abs(eye->y-probe.y)>0.3f) break;
             auto direction=Vector3Subtract(e.landing,other.door);
-            result.push_back({e.door,*eye,std::atan2(direction.x,-direction.z),e.area});
+            auto approach=Vector3Subtract(e.door,other.landing);
+            approach.y=0;
+            auto threshold=e.door;
+            threshold.y=other.landing.y;
+            result.push_back({threshold,*eye,Vector3Normalize(approach),
+                              std::atan2(direction.x,-direction.z),e.area});
             break;
         }
     }
     return result;
 }
 
+// Limit interaction to the corridor side of the door. Keep a little
+// clearance so holding forward cannot carry the camera through the model.
+inline bool blocks(const std::vector<Passage>& doors,Vector3 from,Vector3 to) {
+    for (auto& door:doors) {
+        auto delta=Vector3Subtract(door.door,to);
+        if (std::abs(delta.y)>0.8f) continue;
+        float depth=Vector3DotProduct(door.approach,delta);
+        float side=door.approach.x*delta.z-door.approach.z*delta.x;
+        if (depth>=0 && depth<0.45f && std::abs(side)<0.6f &&
+            Vector3DotProduct(door.approach,Vector3Subtract(to,from))>0) return true;
+    }
+    return false;
+}
+
 inline const Passage* nearby(const std::vector<Passage>& doors,Vector3 eye,Vector3 target) {
     auto front=Vector3Normalize(Vector3Subtract(target,eye));
     for (auto& door:doors) {
         auto delta=Vector3Subtract(door.door,eye);
-        if (std::abs(delta.y+navigation::eyeHeight)>1.3f) continue;
+        if (std::abs(delta.y+navigation::eyeHeight)>0.8f ||
+            Vector3DotProduct(door.approach,delta)<=0 ||
+            std::abs(door.approach.x*delta.z-door.approach.z*delta.x)>0.6f) continue;
         delta.y=0;
         if (Vector3Length(delta)<=1.6f && Vector3DotProduct(front,Vector3Normalize(delta))>0.65f)
             return &door;
